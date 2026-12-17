@@ -3,16 +3,21 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CalendarDays,
-  CheckCircle2,
   ClipboardList,
   Eye,
   Flame,
   Users,
 } from 'lucide-react';
 import { usePortal } from '@/context/PortalContext';
-import { isOverdue, priorityStyles, taskStatusStyles } from '@/data/mockData';
+import {
+  getOverallTaskStatus,
+  isOverdue,
+  priorityStyles,
+  taskStatusStyles,
+  type Task,
+  type TaskStatus,
+} from '@/data/mockData';
 import { Badge, Card, SectionHeader } from '@/components/ui';
-import type { Task } from '@/data/mockData';
 
 function dueLabel(t: Task): string {
   return new Date(t.dueDate).toLocaleDateString('en-US', {
@@ -22,7 +27,22 @@ function dueLabel(t: Task): string {
   });
 }
 
-function TaskRowLink({ task }: { task: Task }) {
+function TaskRowLink({
+  task,
+  displayStatus,
+  assigneeLabel,
+}: {
+  task: Task;
+  displayStatus?: TaskStatus;
+  assigneeLabel?: string;
+}) {
+  const status = displayStatus ?? getOverallTaskStatus(task);
+  const names =
+    assigneeLabel ??
+    (task.assignees.length > 0
+      ? task.assignees.map((a) => a.name).join(', ')
+      : 'Unassigned');
+
   return (
     <Link
       to={`/tasks/${task.id}`}
@@ -32,18 +52,18 @@ function TaskRowLink({ task }: { task: Task }) {
         <div className="min-w-0">
           <p className="font-medium text-slate-900">{task.title}</p>
           <p className="mt-0.5 text-sm text-slate-500">
-            {task.assigneeName} · {task.department}
+            {names} · {task.department}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <Badge className={taskStatusStyles[task.status]}>{task.status}</Badge>
+          <Badge className={taskStatusStyles[status]}>{status}</Badge>
           <Badge className={priorityStyles[task.priority]}>{task.priority}</Badge>
         </div>
       </div>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-400">
         <CalendarDays className="h-3.5 w-3.5" />
         Due {dueLabel(task)}
-        {isOverdue(task) && (
+        {isOverdue(task) && status !== 'Done' && (
           <span className="ml-1 inline-flex items-center gap-1 font-medium text-rose-600">
             <AlertTriangle className="h-3.5 w-3.5" /> Overdue
           </span>
@@ -59,19 +79,28 @@ export default function Dashboard() {
 
   if (!isManager) {
     const mine = tasks
-      .filter((t) => t.assigneeId === me.id)
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+      .map((t) => ({
+        task: t,
+        assignment: t.assignees.find((a) => a.userId === me.id),
+      }))
+      .filter((item): item is { task: Task; assignment: NonNullable<typeof item.assignment> } =>
+        Boolean(item.assignment),
+      )
+      .sort((a, b) => a.task.dueDate.localeCompare(b.task.dueDate));
+
+    const openCount = mine.filter((m) => m.assignment.status !== 'Done').length;
 
     return (
       <div className="space-y-6">
         <div className="rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 px-6 py-6 text-white shadow-sm sm:px-8">
-          <p className="text-sm font-medium text-indigo-200">Welcome back, {me.name.split(' ')[0]}</p>
+          <p className="text-sm font-medium text-indigo-200">
+            Welcome back, {me.name.split(' ')[0]}
+          </p>
           <h2 className="mt-1 text-xl font-semibold sm:text-2xl">
             {me.title} · {me.department}
           </h2>
           <p className="mt-1 text-sm text-indigo-100">
-            You have {mine.filter((t) => t.status !== 'Done').length} open task
-            {mine.filter((t) => t.status !== 'Done').length === 1 ? '' : 's'}, sorted by due date.
+            You have {openCount} open task{openCount === 1 ? '' : 's'}, sorted by due date.
           </p>
         </div>
 
@@ -94,8 +123,13 @@ export default function Dashboard() {
                 Nothing assigned to you right now — enjoy the quiet.
               </Card>
             )}
-            {mine.map((t) => (
-              <TaskRowLink key={t.id} task={t} />
+            {mine.map(({ task, assignment }) => (
+              <TaskRowLink
+                key={task.id}
+                task={task}
+                displayStatus={assignment.status}
+                assigneeLabel={`Assigned to you`}
+              />
             ))}
           </div>
         </section>
@@ -103,25 +137,58 @@ export default function Dashboard() {
     );
   }
 
-  const open = tasks.filter((t) => t.status !== 'Done');
+  const open = tasks.filter((t) => getOverallTaskStatus(t) !== 'Done');
   const overdue = tasks.filter((t) => isOverdue(t));
-  const inReview = tasks.filter((t) => t.status === 'In Review');
-  const workload = people
-    .map((p) => ({
-      person: p,
-      open: open.filter((t) => t.assigneeId === p.id).length,
-      overdue: overdue.filter((t) => t.assigneeId === p.id).length,
-    }))
+  const inReview = tasks.filter((t) =>
+    t.assignees.some((a) => a.status === 'In Review'),
+  );
+  const activePeople = people.filter((p) => p.status === 'Active');
+
+  const workload = activePeople
+    .map((p) => {
+      const myOpen = open.filter((t) =>
+        t.assignees.some((a) => a.userId === p.id && a.status !== 'Done'),
+      );
+      const myOverdue = overdue.filter((t) =>
+        t.assignees.some((a) => a.userId === p.id && a.status !== 'Done'),
+      );
+      return {
+        person: p,
+        open: myOpen.length,
+        overdue: myOverdue.length,
+      };
+    })
     .filter((w) => w.open > 0 || w.overdue > 0)
     .sort((a, b) => b.overdue - a.overdue || b.open - a.open);
+
   const maxLoad = Math.max(1, ...workload.map((w) => w.open));
   const dueSoon = [...open].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 4);
 
   const stats = [
-    { label: 'Open tasks', value: open.length, icon: ClipboardList, tint: 'bg-indigo-50 text-indigo-600' },
-    { label: 'Overdue', value: overdue.length, icon: AlertTriangle, tint: 'bg-rose-50 text-rose-600' },
-    { label: 'In review', value: inReview.length, icon: Eye, tint: 'bg-amber-50 text-amber-600' },
-    { label: 'Team size', value: people.length, icon: Users, tint: 'bg-sky-50 text-sky-600' },
+    {
+      label: 'Open tasks',
+      value: open.length,
+      icon: ClipboardList,
+      tint: 'bg-indigo-50 text-indigo-600',
+    },
+    {
+      label: 'Overdue',
+      value: overdue.length,
+      icon: AlertTriangle,
+      tint: 'bg-rose-50 text-rose-600',
+    },
+    {
+      label: 'In review',
+      value: inReview.length,
+      icon: Eye,
+      tint: 'bg-amber-50 text-amber-600',
+    },
+    {
+      label: 'Active team',
+      value: activePeople.length,
+      icon: Users,
+      tint: 'bg-sky-50 text-sky-600',
+    },
   ];
 
   return (
@@ -157,7 +224,7 @@ export default function Dashboard() {
       <section>
         <SectionHeader
           title="Workload by person"
-          description="Open tasks per team member"
+          description="Open tasks per active team member"
         />
         <Card className="divide-y divide-slate-100">
           {workload.map(({ person, open: n, overdue: o }) => (
@@ -165,7 +232,10 @@ export default function Dashboard() {
               <span
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${person.avatarColor}`}
               >
-                {person.name.split(' ').map((x) => x[0]).join('')}
+                {person.name
+                  .split(' ')
+                  .map((x) => x[0])
+                  .join('')}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-3">

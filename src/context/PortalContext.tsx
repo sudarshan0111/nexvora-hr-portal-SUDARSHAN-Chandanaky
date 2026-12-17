@@ -9,17 +9,21 @@ import { ChevronDown, ShieldCheck } from 'lucide-react';
 import {
   activityLog as seedActivity,
   comments as seedComments,
-  notifications,
+  notifications as seedNotifications,
   people as seedPeople,
   roles,
   tasks as seedTasks,
   type ActivityEntry,
   type Comment,
   type Department,
+  type NotificationItem,
   type Person,
+  type PersonStatus,
+  type PersonType,
   type Priority,
   type Role,
   type Task,
+  type TaskAssignee,
   type TaskStatus,
 } from '@/data/mockData';
 
@@ -31,16 +35,34 @@ interface PortalContextValue {
   tasks: Task[];
   comments: Comment[];
   activityLog: ActivityEntry[];
+  notifications: NotificationItem[];
   addTask: (input: {
     title: string;
     description: string;
-    assigneeId: string;
+    assigneeIds: string[];
     department: Department;
     priority: Priority;
     dueDate: string;
+    referenceLinks?: string[];
   }) => Task;
-  updateTaskStatus: (taskId: string, status: TaskStatus) => void;
+  updateAssigneeStatus: (taskId: string, userId: string, status: TaskStatus) => void;
+  addWorkLink: (taskId: string, userId: string, url: string) => void;
+  approveAssigneeTask: (taskId: string, assigneeId: string) => void;
+  sendBackAssigneeTask: (taskId: string, assigneeId: string, commentBody: string) => boolean;
   addComment: (taskId: string, body: string) => void;
+  addPerson: (input: {
+    name: string;
+    title: string;
+    role: Role;
+    type: PersonType;
+    department: Department;
+    email: string;
+    location: string;
+    reportingToId: string | null;
+    startDate: string;
+  }) => void;
+  updatePerson: (id: string, updates: Partial<Omit<Person, 'id'>>) => void;
+  togglePersonStatus: (id: string) => void;
   unreadCount: number;
   roleSelector: ReactNode;
 }
@@ -69,19 +91,28 @@ function nowStamp(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function todayDate(): string {
+  return nowStamp().slice(0, 10);
+}
+
 export function PortalProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role>('Admin');
-  const [people] = useState<Person[]>(seedPeople);
+  const [people, setPeople] = useState<Person[]>(seedPeople);
   const [tasks, setTasks] = useState<Task[]>(seedTasks);
   const [comments, setComments] = useState<Comment[]>(seedComments);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>(seedActivity);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(seedNotifications);
 
   const me = people.find((p) => p.id === roleToUserId[role]) ?? people[0];
 
-  const logActivity = (action: string, detail: string, category: ActivityEntry['category']) => {
+  const logActivity = (
+    action: string,
+    detail: string,
+    category: ActivityEntry['category'],
+  ) => {
     setActivityLog((prev) => [
       {
-        id: `a-${Date.now()}`,
+        id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         actor: me.name,
         action,
         detail,
@@ -92,37 +123,178 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     ]);
   };
 
+  const pushNotification = (title: string, body: string) => {
+    setNotifications((prev) => [
+      {
+        id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        body,
+        time: 'Just now',
+        read: false,
+      },
+      ...prev,
+    ]);
+  };
+
   const addTask: PortalContextValue['addTask'] = (input) => {
-    const assignee = people.find((p) => p.id === input.assigneeId);
+    const cleanRefs = (input.referenceLinks ?? [])
+      .map((u) => u.trim())
+      .filter(Boolean);
+
+    const assignees: TaskAssignee[] = input.assigneeIds.map((userId) => {
+      const person = people.find((p) => p.id === userId);
+      return {
+        userId,
+        name: person?.name ?? 'Team Member',
+        status: 'To Do',
+        workLinks: [],
+        updatedAt: todayDate(),
+      };
+    });
+
     const task: Task = {
       id: `t-${Date.now()}`,
-      title: input.title,
-      description: input.description,
-      assigneeId: input.assigneeId,
-      assigneeName: assignee?.name ?? 'Unassigned',
+      title: input.title.trim(),
+      description: input.description.trim(),
       department: input.department,
-      status: 'To Do',
       priority: input.priority,
       dueDate: input.dueDate,
+      referenceLinks: cleanRefs,
+      assignees,
       createdBy: me.name,
-      createdAt: nowStamp().slice(0, 10),
+      createdAt: todayDate(),
     };
+
+    const namesLabel =
+      assignees.length > 0
+        ? assignees.map((a) => a.name).join(', ')
+        : 'Unassigned';
+
     setTasks((prev) => [task, ...prev]);
-    logActivity('Created task', `Assigned "${task.title}" to ${task.assigneeName}`, 'Tasks');
+    logActivity('Created task', `Assigned "${task.title}" to ${namesLabel}`, 'Tasks');
+    assignees.forEach((a) => {
+      pushNotification(
+        'Assigned to new task',
+        `${me.name} assigned "${task.title}" to ${a.name}.`,
+      );
+    });
     return task;
   };
 
-  const updateTaskStatus = (taskId: string, status: TaskStatus) => {
+  const updateAssigneeStatus = (
+    taskId: string,
+    userId: string,
+    status: TaskStatus,
+  ) => {
     setTasks((prev) =>
       prev.map((t) => {
         if (t.id !== taskId) return t;
-        logActivity('Updated task status', `Moved "${t.title}" to ${status}`, 'Tasks');
-        return { ...t, status };
+        let targetName = '';
+        const nextAssignees = t.assignees.map((a) => {
+          if (a.userId !== userId) return a;
+          targetName = a.name;
+          return { ...a, status, updatedAt: todayDate() };
+        });
+        if (targetName) {
+          logActivity(
+            'Updated assignee status',
+            `${targetName} moved "${t.title}" to ${status}`,
+            'Tasks',
+          );
+          if (status === 'In Review') {
+            pushNotification(
+              'Task ready for review',
+              `${targetName} submitted "${t.title}" for review.`,
+            );
+          }
+        }
+        return { ...t, assignees: nextAssignees };
       }),
     );
   };
 
-  const addComment = (taskId: string, body: string) => {
+  const addWorkLink = (taskId: string, userId: string, url: string) => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t;
+        let targetName = '';
+        const nextAssignees = t.assignees.map((a) => {
+          if (a.userId !== userId) return a;
+          targetName = a.name;
+          if (a.workLinks.includes(trimmed)) return a;
+          return {
+            ...a,
+            workLinks: [...a.workLinks, trimmed],
+            updatedAt: todayDate(),
+          };
+        });
+        if (targetName) {
+          logActivity(
+            'Added work link',
+            `${targetName} attached a work link on "${t.title}"`,
+            'Tasks',
+          );
+        }
+        return { ...t, assignees: nextAssignees };
+      }),
+    );
+  };
+
+  const approveAssigneeTask = (taskId: string, assigneeId: string) => {
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t;
+        let targetName = '';
+        const nextAssignees = t.assignees.map((a) => {
+          if (a.userId !== assigneeId) return a;
+          targetName = a.name;
+          return { ...a, status: 'Done' as TaskStatus, updatedAt: todayDate() };
+        });
+        if (targetName) {
+          logActivity(
+            'Approved task',
+            `${me.name} approved ${targetName}'s work on "${t.title}" (Done)`,
+            'Tasks',
+          );
+          pushNotification(
+            'Task approved',
+            `${me.name} marked "${t.title}" as Done for ${targetName}.`,
+          );
+        }
+        return { ...t, assignees: nextAssignees };
+      }),
+    );
+  };
+
+  const sendBackAssigneeTask = (
+    taskId: string,
+    assigneeId: string,
+    commentBody: string,
+  ): boolean => {
+    const trimmed = commentBody.trim();
+    if (!trimmed) return false;
+
+    const targetTask = tasks.find((t) => t.id === taskId);
+    const targetAssignee = targetTask?.assignees.find(
+      (a) => a.userId === assigneeId,
+    );
+
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t;
+        return {
+          ...t,
+          assignees: t.assignees.map((a) =>
+            a.userId === assigneeId
+              ? { ...a, status: 'In Progress' as TaskStatus, updatedAt: todayDate() }
+              : a,
+          ),
+        };
+      }),
+    );
+
     setComments((prev) => [
       ...prev,
       {
@@ -130,11 +302,102 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         taskId,
         authorName: me.name,
         authorRole: me.role,
-        body,
+        body: `[Sent back${targetAssignee ? ` for ${targetAssignee.name}` : ''}] ${trimmed}`,
         timestamp: nowStamp(),
       },
     ]);
-    logActivity('Added comment', `Commented on a task: "${body.slice(0, 40)}${body.length > 40 ? '…' : ''}"`, 'Tasks');
+
+    const taskTitle = targetTask?.title ?? taskId;
+    const assigneeLabel = targetAssignee?.name ?? 'assignee';
+    logActivity(
+      'Sent back task',
+      `${me.name} sent back "${taskTitle}" for ${assigneeLabel} to In Progress`,
+      'Tasks',
+    );
+    pushNotification(
+      'Task sent back for changes',
+      `${me.name} sent back "${taskTitle}" for ${assigneeLabel}: "${trimmed.slice(0, 60)}${trimmed.length > 60 ? '…' : ''}"`,
+    );
+    return true;
+  };
+
+  const addComment = (taskId: string, body: string) => {
+    const trimmed = body.trim();
+    if (!trimmed) return;
+    setComments((prev) => [
+      ...prev,
+      {
+        id: `c-${Date.now()}`,
+        taskId,
+        authorName: me.name,
+        authorRole: me.role,
+        body: trimmed,
+        timestamp: nowStamp(),
+      },
+    ]);
+    logActivity(
+      'Added comment',
+      `Commented on a task: "${trimmed.slice(0, 40)}${trimmed.length > 40 ? '…' : ''}"`,
+      'Tasks',
+    );
+  };
+
+  const addPerson: PortalContextValue['addPerson'] = (input) => {
+    const person: Person = {
+      id: `p-${Date.now()}`,
+      name: input.name.trim(),
+      title: input.title.trim(),
+      role: input.role,
+      type: input.type,
+      department: input.department,
+      email: input.email.trim(),
+      location: input.location.trim(),
+      reportingToId: input.reportingToId,
+      startDate: input.startDate,
+      status: 'Active',
+      avatarColor: avatarPalette[people.length % avatarPalette.length],
+    };
+    setPeople((prev) => [...prev, person]);
+    logActivity(
+      'Added person',
+      `Added ${person.name} (${person.role}, ${person.type})`,
+      'People',
+    );
+    pushNotification(
+      'New team member added',
+      `${person.name} joined ${person.department} as ${person.type}.`,
+    );
+  };
+
+  const updatePerson = (id: string, updates: Partial<Omit<Person, 'id'>>) => {
+    setPeople((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const next = { ...p, ...updates };
+        logActivity(
+          'Updated person',
+          `Updated profile for ${next.name} (${next.role}, ${next.type})`,
+          'People',
+        );
+        return next;
+      }),
+    );
+  };
+
+  const togglePersonStatus = (id: string) => {
+    setPeople((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const nextStatus: PersonStatus =
+          p.status === 'Active' ? 'Deactivated' : 'Active';
+        logActivity(
+          nextStatus === 'Deactivated' ? 'Deactivated account' : 'Reactivated account',
+          `Set ${p.name}'s account status to ${nextStatus}`,
+          'Access',
+        );
+        return { ...p, status: nextStatus };
+      }),
+    );
   };
 
   const roleSelector = (
@@ -165,14 +428,21 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       tasks,
       comments,
       activityLog,
+      notifications,
       addTask,
-      updateTaskStatus,
+      updateAssigneeStatus,
+      addWorkLink,
+      approveAssigneeTask,
+      sendBackAssigneeTask,
       addComment,
-      unreadCount: notifications.length,
+      addPerson,
+      updatePerson,
+      togglePersonStatus,
+      unreadCount: notifications.filter((n) => !n.read).length || notifications.length,
       roleSelector,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [role, me, people, tasks, comments, activityLog, roleSelector],
+    [role, me, people, tasks, comments, activityLog, notifications, roleSelector],
   );
 
   return (

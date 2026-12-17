@@ -10,6 +10,10 @@ import {
 import { usePortal } from '@/context/PortalContext';
 import { Card, SectionHeader } from '@/components/ui';
 
+type LogCategory = 'All' | 'People' | 'Tasks' | 'Access' | 'System';
+
+const logCategories: LogCategory[] = ['All', 'People', 'Tasks', 'Access', 'System'];
+
 const categoryStyles: Record<string, string> = {
   People: 'bg-sky-50 text-sky-700 ring-sky-200',
   Tasks: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
@@ -22,6 +26,12 @@ export default function Settings() {
   const [emailNotifs, setEmailNotifs] = useState(true);
   const [weeklyDigest, setWeeklyDigest] = useState(true);
   const [compactMode, setCompactMode] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<LogCategory>('All');
+
+  const visibleLog =
+    categoryFilter === 'All'
+      ? activityLog
+      : activityLog.filter((entry) => entry.category === categoryFilter);
 
   const toggles = [
     {
@@ -52,15 +62,25 @@ export default function Settings() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card className="p-6">
-            <SectionHeader title="Preferences" description="These settings are demo-only for now" />
+            <SectionHeader
+              title="Preferences"
+              description="These settings are demo-only for now"
+            />
             <div className="divide-y divide-slate-100">
               {toggles.map(({ icon: Icon, label, desc, value, set }) => (
-                <label key={label} className="flex cursor-pointer items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
+                <label
+                  key={label}
+                  className="flex cursor-pointer items-start justify-between gap-4 py-4 first:pt-0 last:pb-0"
+                >
                   <span className="flex items-start gap-3">
                     <Icon className="mt-0.5 h-4 w-4 text-slate-400" />
                     <span>
-                      <span className="block text-sm font-medium text-slate-900">{label}</span>
-                      <span className="mt-0.5 block text-xs text-slate-500">{desc}</span>
+                      <span className="block text-sm font-medium text-slate-900">
+                        {label}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-slate-500">
+                        {desc}
+                      </span>
                     </span>
                   </span>
                   <button
@@ -89,9 +109,21 @@ export default function Settings() {
             />
             <div className="space-y-3">
               {[
-                { icon: Lock, label: 'Change password', desc: 'Update your sign-in credentials' },
-                { icon: ShieldCheck, label: 'Two-factor authentication', desc: 'Add a second step at sign-in' },
-                { icon: Globe, label: 'Active sessions', desc: 'Review devices signed into this account' },
+                {
+                  icon: Lock,
+                  label: 'Change password',
+                  desc: 'Update your sign-in credentials',
+                },
+                {
+                  icon: ShieldCheck,
+                  label: 'Two-factor authentication',
+                  desc: 'Add a second step at sign-in',
+                },
+                {
+                  icon: Globe,
+                  label: 'Active sessions',
+                  desc: 'Review devices signed into this account',
+                },
               ].map(({ icon: Icon, label, desc }) => (
                 <button
                   key={label}
@@ -100,11 +132,17 @@ export default function Settings() {
                   <span className="flex items-center gap-3">
                     <Icon className="h-4 w-4 text-slate-400" />
                     <span>
-                      <span className="block text-sm font-medium text-slate-900">{label}</span>
-                      <span className="block text-xs text-slate-500">{desc}</span>
+                      <span className="block text-sm font-medium text-slate-900">
+                        {label}
+                      </span>
+                      <span className="block text-xs text-slate-500">
+                        {desc}
+                      </span>
                     </span>
                   </span>
-                  <span className="text-sm font-medium text-indigo-600">Manage</span>
+                  <span className="text-sm font-medium text-indigo-600">
+                    Manage
+                  </span>
                 </button>
               ))}
             </div>
@@ -112,13 +150,33 @@ export default function Settings() {
         </div>
 
         <Card className="h-fit p-6">
-          <SectionHeader title="Activity log" description="Most recent first" />
+          <SectionHeader
+            title="Activity log"
+            description="Most recent first"
+          />
+          <div className="mb-4 flex flex-wrap gap-1.5">
+            {logCategories.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setCategoryFilter(cat)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  categoryFilter === cat
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
           <ol className="relative space-y-5 border-l border-slate-200 pl-5">
-            {activityLog.map((a) => (
+            {visibleLog.map((a) => (
               <li key={a.id} className="relative">
                 <span className="absolute -left-[25px] top-1 h-2.5 w-2.5 rounded-full bg-indigo-500 ring-4 ring-white" />
                 <p className="text-sm font-medium text-slate-900">{a.action}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{a.detail}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                  {a.detail}
+                </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                   <span>{a.actor}</span>
                   <span>·</span>

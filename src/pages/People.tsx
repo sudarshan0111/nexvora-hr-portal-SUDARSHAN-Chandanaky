@@ -1,12 +1,275 @@
-import { useState } from 'react';
-import { CalendarDays, Mail, MapPin, Search, UserCheck } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import {
+  CalendarDays,
+  Mail,
+  MapPin,
+  Pencil,
+  Plus,
+  Search,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { usePortal } from '@/context/PortalContext';
-import { employmentTypeStyles, personStatusStyles } from '@/data/mockData';
+import {
+  personStatusStyles,
+  personTypeStyles,
+  personTypes,
+  roles,
+  type Department,
+  type Person,
+  type PersonStatus,
+  type PersonType,
+  type Role,
+} from '@/data/mockData';
 import { Badge, Card, PlaceholderNote, SectionHeader } from '@/components/ui';
 
+const departments: Department[] = [
+  'Engineering',
+  'People Ops',
+  'Finance',
+  'Marketing',
+  'Sales',
+  'Design',
+];
+
+const statusFilters: (PersonStatus | 'All')[] = ['All', 'Active', 'Deactivated'];
+
+interface PersonModalProps {
+  initial?: Person | null;
+  people: Person[];
+  onClose: () => void;
+  onSave: (data: {
+    name: string;
+    title: string;
+    role: Role;
+    type: PersonType;
+    department: Department;
+    email: string;
+    location: string;
+    reportingToId: string | null;
+    startDate: string;
+  }) => void;
+}
+
+function PersonModal({ initial, people, onClose, onSave }: PersonModalProps) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [role, setRole] = useState<Role>(initial?.role ?? 'Employee');
+  const [type, setType] = useState<PersonType>(initial?.type ?? 'Employee');
+  const [department, setDepartment] = useState<Department>(
+    initial?.department ?? 'Engineering',
+  );
+  const [email, setEmail] = useState(initial?.email ?? '');
+  const [location, setLocation] = useState(initial?.location ?? 'Bengaluru, IN');
+  const [reportingToId, setReportingToId] = useState<string>(
+    initial?.reportingToId ?? '',
+  );
+  const [startDate, setStartDate] = useState(
+    initial?.startDate ?? '2026-12-17',
+  );
+  const [error, setError] = useState('');
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !email.trim()) {
+      setError('Name and work email are required.');
+      return;
+    }
+    onSave({
+      name: name.trim(),
+      title: title.trim() || role,
+      role,
+      type,
+      department,
+      email: email.trim(),
+      location: location.trim() || 'Remote',
+      reportingToId: reportingToId || null,
+      startDate,
+    });
+    onClose();
+  };
+
+  const field =
+    'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100';
+
+  const managerOptions = people.filter(
+    (p) => p.status === 'Active' && p.id !== initial?.id,
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
+      <Card className="relative z-10 w-full max-w-lg p-6 shadow-xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-base font-semibold text-slate-900">
+            {initial ? 'Edit person' : 'Add person'}
+          </h3>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            aria-label="Close modal"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Full name
+            </label>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Ananya Rao"
+              className={field}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Work email
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@nexvora.com"
+              className={field}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Job title
+            </label>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Software Engineer"
+              className={field}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Location
+            </label>
+            <input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Bengaluru, IN"
+              className={field}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Portal role
+            </label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as Role)}
+              className={field}
+            >
+              {roles.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Type
+            </label>
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value as PersonType)}
+              className={field}
+            >
+              {personTypes.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Department
+            </label>
+            <select
+              value={department}
+              onChange={(e) => setDepartment(e.target.value as Department)}
+              className={field}
+            >
+              {departments.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Joining date
+            </label>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className={field}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Reporting to
+            </label>
+            <select
+              value={reportingToId}
+              onChange={(e) => setReportingToId(e.target.value)}
+              className={field}
+            >
+              <option value="">None (top-level)</option>
+              {managerOptions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} — {m.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {error && <p className="text-sm text-rose-600 sm:col-span-2">{error}</p>}
+
+          <div className="flex justify-end gap-2 sm:col-span-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700"
+            >
+              {initial ? 'Save changes' : 'Add person'}
+            </button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
 export default function People() {
-  const { people } = usePortal();
+  const { role, people, addPerson, updatePerson, togglePersonStatus } =
+    usePortal();
+  const canManage = role === 'Admin' || role === 'HR';
+
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<PersonStatus | 'All'>('All');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Person | null>(null);
 
   const nameById = (id: string | null): string => {
     if (!id) return '—';
@@ -14,40 +277,86 @@ export default function People() {
     return p?.name ?? '—';
   };
 
-  const filtered = people.filter(
-    (p) =>
-      p.name.toLowerCase().includes(query.toLowerCase()) ||
-      p.title.toLowerCase().includes(query.toLowerCase()) ||
-      p.department.toLowerCase().includes(query.toLowerCase()) ||
-      p.email.toLowerCase().includes(query.toLowerCase()),
-  );
+  const activeCount = people.filter((p) => p.status === 'Active').length;
+
+  const filtered = people.filter((p) => {
+    const matchesStatus = statusFilter === 'All' || p.status === statusFilter;
+    const q = query.toLowerCase();
+    const matchesQuery =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.title.toLowerCase().includes(q) ||
+      p.department.toLowerCase().includes(q) ||
+      p.email.toLowerCase().includes(q);
+    return matchesStatus && matchesQuery;
+  });
 
   return (
     <div className="space-y-6">
       <SectionHeader
         title="People directory"
-        description={`${people.length} team members — employees and interns`}
+        description={`${activeCount} active · ${people.length} total team members (employees and interns)`}
+        action={
+          canManage ? (
+            <button
+              onClick={() => {
+                setEditing(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" /> Add person
+            </button>
+          ) : null
+        }
       />
 
-      <label className="relative block sm:max-w-sm">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by name, title, or department…"
-          className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-        />
-      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="relative block flex-1 sm:max-w-sm">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name, title, or department…"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+          />
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          {statusFilters.map((f) => (
+            <button
+              key={f}
+              onClick={() => setStatusFilter(f)}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                statusFilter === f
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {filtered.length === 0 && <PlaceholderNote label="No people match your search." />}
+        {filtered.length === 0 && (
+          <PlaceholderNote label="No people match your search." />
+        )}
         {filtered.map((p) => (
-          <Card key={p.id} className="p-5 transition hover:shadow-md">
+          <Card
+            key={p.id}
+            className={`p-5 transition hover:shadow-md ${
+              p.status === 'Deactivated' ? 'opacity-75' : ''
+            }`}
+          >
             <div className="flex items-start gap-3">
               <span
                 className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white ${p.avatarColor}`}
               >
-                {p.name.split(' ').map((n) => n[0]).join('')}
+                {p.name
+                  .split(' ')
+                  .map((n) => n[0])
+                  .join('')}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
@@ -55,7 +364,9 @@ export default function People() {
                     <p className="font-medium text-slate-900">{p.name}</p>
                     <p className="text-sm text-slate-500">{p.title}</p>
                   </div>
-                  <Badge className={personStatusStyles[p.status]}>{p.status}</Badge>
+                  <Badge className={personStatusStyles[p.status]}>
+                    {p.status}
+                  </Badge>
                 </div>
 
                 <div className="mt-3 space-y-1 text-xs text-slate-500">
@@ -64,7 +375,8 @@ export default function People() {
                     <span className="truncate">{p.email}</span>
                   </p>
                   <p className="flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5 text-slate-400" /> {p.location}
+                    <MapPin className="h-3.5 w-3.5 text-slate-400" />{' '}
+                    {p.location}
                   </p>
                   <p className="flex items-center gap-1.5">
                     <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
@@ -82,15 +394,66 @@ export default function People() {
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  <Badge className={employmentTypeStyles[p.type]}>{p.type}</Badge>
-                  <Badge className="bg-slate-100 text-slate-600 ring-slate-200">{p.department}</Badge>
-                  <Badge className="bg-indigo-50 text-indigo-700 ring-indigo-200">{p.role}</Badge>
+                  <Badge className={personTypeStyles[p.type]}>{p.type}</Badge>
+                  <Badge className="bg-slate-100 text-slate-600 ring-slate-200">
+                    {p.department}
+                  </Badge>
+                  <Badge className="bg-indigo-50 text-indigo-700 ring-indigo-200">
+                    {p.role}
+                  </Badge>
                 </div>
+
+                {canManage && (
+                  <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3">
+                    <button
+                      onClick={() => {
+                        setEditing(p);
+                        setModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3 w-3" /> Edit
+                    </button>
+                    <button
+                      onClick={() => togglePersonStatus(p.id)}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                        p.status === 'Active'
+                          ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                          : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {p.status === 'Active' ? (
+                        <>
+                          <UserMinus className="h-3 w-3" /> Deactivate
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="h-3 w-3" /> Reactivate
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </Card>
         ))}
       </div>
+
+      {modalOpen && (
+        <PersonModal
+          initial={editing}
+          people={people}
+          onClose={() => setModalOpen(false)}
+          onSave={(data) => {
+            if (editing) {
+              updatePerson(editing.id, data);
+            } else {
+              addPerson(data);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

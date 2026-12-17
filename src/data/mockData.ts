@@ -12,33 +12,42 @@ export type Department =
   | 'Sales'
   | 'Design';
 
-export type EmploymentType = 'Full-time' | 'Part-time' | 'Contract' | 'Internship';
+export type PersonType = 'Employee' | 'Intern';
+
+export type PersonStatus = 'Active' | 'Deactivated';
 
 export interface Person {
   id: string;
   name: string;
   title: string;
   role: Role;
-  type: EmploymentType;
+  type: PersonType;
   department: Department;
   email: string;
   location: string;
   reportingToId: string | null;
   startDate: string;
-  status: 'Active' | 'Onboarding' | 'On Leave';
+  status: PersonStatus;
   avatarColor: string;
+}
+
+export interface TaskAssignee {
+  userId: string;
+  name: string;
+  status: TaskStatus;
+  workLinks: string[];
+  updatedAt: string;
 }
 
 export interface Task {
   id: string;
   title: string;
   description: string;
-  assigneeId: string;
-  assigneeName: string;
   department: Department;
-  status: TaskStatus;
   priority: Priority;
   dueDate: string;
+  referenceLinks: string[];
+  assignees: TaskAssignee[];
   createdBy: string;
   createdAt: string;
 }
@@ -61,7 +70,17 @@ export interface ActivityEntry {
   category: 'People' | 'Tasks' | 'System' | 'Access';
 }
 
+export interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  time: string;
+  read?: boolean;
+}
+
 export const roles: Role[] = ['Admin', 'HR', 'Employee', 'Intern'];
+
+export const personTypes: PersonType[] = ['Employee', 'Intern'];
 
 export const people: Person[] = [
   {
@@ -69,10 +88,10 @@ export const people: Person[] = [
     name: 'Amara Okafor',
     title: 'Chief Operating Officer',
     role: 'Admin',
-    type: 'Full-time',
+    type: 'Employee',
     department: 'People Ops',
     email: 'amara.okafor@nexvora.com',
-    location: 'New York, NY',
+    location: 'Bengaluru, IN',
     reportingToId: null,
     startDate: '2021-03-15',
     status: 'Active',
@@ -83,10 +102,10 @@ export const people: Person[] = [
     name: 'Daniel Reyes',
     title: 'HR Business Partner',
     role: 'HR',
-    type: 'Full-time',
+    type: 'Employee',
     department: 'People Ops',
     email: 'daniel.reyes@nexvora.com',
-    location: 'Austin, TX',
+    location: 'Bengaluru, IN',
     reportingToId: 'p-001',
     startDate: '2022-06-02',
     status: 'Active',
@@ -97,7 +116,7 @@ export const people: Person[] = [
     name: 'Priya Sharma',
     title: 'Senior Software Engineer',
     role: 'Employee',
-    type: 'Full-time',
+    type: 'Employee',
     department: 'Engineering',
     email: 'priya.sharma@nexvora.com',
     location: 'Remote — India',
@@ -111,24 +130,24 @@ export const people: Person[] = [
     name: 'Marcus Chen',
     title: 'Product Designer',
     role: 'Employee',
-    type: 'Full-time',
+    type: 'Employee',
     department: 'Design',
     email: 'marcus.chen@nexvora.com',
-    location: 'San Francisco, CA',
+    location: 'Remote — Singapore',
     reportingToId: 'p-001',
     startDate: '2023-04-10',
-    status: 'On Leave',
+    status: 'Active',
     avatarColor: 'bg-rose-600',
   },
   {
     id: 'p-005',
     name: 'Sofia Andersson',
-    title: 'Financial Analyst',
+    title: 'Operations Analyst',
     role: 'Employee',
-    type: 'Full-time',
+    type: 'Employee',
     department: 'Finance',
     email: 'sofia.andersson@nexvora.com',
-    location: 'Stockholm, SE',
+    location: 'Remote — Sweden',
     reportingToId: 'p-001',
     startDate: '2023-09-18',
     status: 'Active',
@@ -139,10 +158,10 @@ export const people: Person[] = [
     name: 'Liam Gallagher',
     title: 'Marketing Specialist',
     role: 'Employee',
-    type: 'Part-time',
+    type: 'Employee',
     department: 'Marketing',
     email: 'liam.gallagher@nexvora.com',
-    location: 'Dublin, IE',
+    location: 'Remote — Ireland',
     reportingToId: 'p-001',
     startDate: '2024-02-05',
     status: 'Active',
@@ -153,10 +172,10 @@ export const people: Person[] = [
     name: 'Nia Brooks',
     title: 'Account Executive',
     role: 'Employee',
-    type: 'Full-time',
+    type: 'Employee',
     department: 'Sales',
     email: 'nia.brooks@nexvora.com',
-    location: 'Chicago, IL',
+    location: 'Remote — US',
     reportingToId: 'p-001',
     startDate: '2023-11-27',
     status: 'Active',
@@ -167,7 +186,7 @@ export const people: Person[] = [
     name: 'Omar Haddad',
     title: 'Engineering Intern',
     role: 'Intern',
-    type: 'Internship',
+    type: 'Intern',
     department: 'Engineering',
     email: 'omar.haddad@nexvora.com',
     location: 'Remote — Egypt',
@@ -181,14 +200,28 @@ export const people: Person[] = [
     name: 'Grace Liu',
     title: 'People Ops Intern',
     role: 'Intern',
-    type: 'Internship',
+    type: 'Intern',
     department: 'People Ops',
     email: 'grace.liu@nexvora.com',
-    location: 'Toronto, CA',
+    location: 'Remote — Canada',
     reportingToId: 'p-002',
     startDate: '2026-10-12',
-    status: 'Onboarding',
+    status: 'Active',
     avatarColor: 'bg-fuchsia-600',
+  },
+  {
+    id: 'p-010',
+    name: 'Arjun Nair',
+    title: 'Former Design Intern',
+    role: 'Intern',
+    type: 'Intern',
+    department: 'Design',
+    email: 'arjun.nair@nexvora.com',
+    location: 'Bengaluru, IN',
+    reportingToId: 'p-004',
+    startDate: '2026-05-01',
+    status: 'Deactivated',
+    avatarColor: 'bg-slate-500',
   },
 ];
 
@@ -198,12 +231,26 @@ export const tasks: Task[] = [
     title: 'Finalize Q1 onboarding checklist',
     description:
       'Review and update the new-hire onboarding checklist for all departments before the January intake.',
-    assigneeId: 'p-002',
-    assigneeName: 'Daniel Reyes',
     department: 'People Ops',
-    status: 'In Progress',
     priority: 'High',
     dueDate: '2026-12-22',
+    referenceLinks: ['https://docs.google.com/document/d/example-q1-checklist'],
+    assignees: [
+      {
+        userId: 'p-002',
+        name: 'Daniel Reyes',
+        status: 'In Progress',
+        workLinks: [],
+        updatedAt: '2026-12-15',
+      },
+      {
+        userId: 'p-009',
+        name: 'Grace Liu',
+        status: 'To Do',
+        workLinks: [],
+        updatedAt: '2026-12-14',
+      },
+    ],
     createdBy: 'Amara Okafor',
     createdAt: '2026-12-08',
   },
@@ -211,41 +258,62 @@ export const tasks: Task[] = [
     id: 't-002',
     title: 'Migrate legacy auth flow docs',
     description:
-      'Update the internal wiki with the new authentication flow diagrams and deprecation notes.',
-    assigneeId: 'p-003',
-    assigneeName: 'Priya Sharma',
+      'Update the internal wiki with the new Cloudflare Access authentication flow diagrams and setup notes.',
     department: 'Engineering',
-    status: 'In Review',
     priority: 'Medium',
     dueDate: '2026-12-11',
+    referenceLinks: ['https://github.com/nexvora/internal-docs'],
+    assignees: [
+      {
+        userId: 'p-003',
+        name: 'Priya Sharma',
+        status: 'In Review',
+        workLinks: ['https://github.com/nexvora/internal-docs/pull/42'],
+        updatedAt: '2026-12-17',
+      },
+    ],
     createdBy: 'Amara Okafor',
     createdAt: '2026-12-02',
   },
   {
     id: 't-003',
-    title: 'Design refresh: benefits microsite',
+    title: 'Design refresh: internal portal UI',
     description:
-      'Deliver revised hero and pricing sections for the 2027 benefits microsite, aligned to brand guidelines.',
-    assigneeId: 'p-004',
-    assigneeName: 'Marcus Chen',
+      'Deliver revised layout spacing and mobile drawer designs aligned to Nexvora brand guidelines.',
     department: 'Design',
-    status: 'To Do',
     priority: 'Medium',
     dueDate: '2027-01-08',
+    referenceLinks: [],
+    assignees: [
+      {
+        userId: 'p-004',
+        name: 'Marcus Chen',
+        status: 'To Do',
+        workLinks: [],
+        updatedAt: '2026-12-10',
+      },
+    ],
     createdBy: 'Daniel Reyes',
     createdAt: '2026-12-10',
   },
   {
     id: 't-004',
-    title: 'Compile 2026 payroll reconciliation',
+    title: 'Compile Q4 vendor tool audit',
     description:
-      'Reconcile December payroll totals against budget projections and flag variances above 5%.',
-    assigneeId: 'p-005',
-    assigneeName: 'Sofia Andersson',
+      'List all active SaaS tools across departments and verify seat counts stay within free-tier quotas.',
     department: 'Finance',
-    status: 'In Progress',
     priority: 'Urgent',
     dueDate: '2026-12-16',
+    referenceLinks: [],
+    assignees: [
+      {
+        userId: 'p-005',
+        name: 'Sofia Andersson',
+        status: 'In Progress',
+        workLinks: ['https://docs.google.com/spreadsheets/d/example-audit'],
+        updatedAt: '2026-12-16',
+      },
+    ],
     createdBy: 'Amara Okafor',
     createdAt: '2026-12-05',
   },
@@ -254,12 +322,19 @@ export const tasks: Task[] = [
     title: 'Draft holiday campaign brief',
     description:
       'Write the creative brief for the year-end customer appreciation campaign across email and social.',
-    assigneeId: 'p-006',
-    assigneeName: 'Liam Gallagher',
     department: 'Marketing',
-    status: 'Done',
     priority: 'Low',
     dueDate: '2026-12-12',
+    referenceLinks: [],
+    assignees: [
+      {
+        userId: 'p-006',
+        name: 'Liam Gallagher',
+        status: 'Done',
+        workLinks: ['https://docs.google.com/document/d/example-brief'],
+        updatedAt: '2026-12-11',
+      },
+    ],
     createdBy: 'Daniel Reyes',
     createdAt: '2026-12-01',
   },
@@ -268,12 +343,19 @@ export const tasks: Task[] = [
     title: 'Q4 pipeline hygiene review',
     description:
       'Audit open opportunities in the CRM, close stale entries, and confirm next steps on top deals.',
-    assigneeId: 'p-007',
-    assigneeName: 'Nia Brooks',
     department: 'Sales',
-    status: 'In Progress',
     priority: 'High',
     dueDate: '2026-12-24',
+    referenceLinks: [],
+    assignees: [
+      {
+        userId: 'p-007',
+        name: 'Nia Brooks',
+        status: 'In Progress',
+        workLinks: [],
+        updatedAt: '2026-12-15',
+      },
+    ],
     createdBy: 'Amara Okafor',
     createdAt: '2026-12-09',
   },
@@ -281,13 +363,27 @@ export const tasks: Task[] = [
     id: 't-007',
     title: 'Set up local dev environment',
     description:
-      'Complete the onboarding guide for new engineering interns: repo access, tooling, and first ticket.',
-    assigneeId: 'p-008',
-    assigneeName: 'Omar Haddad',
+      'Complete the setup guide for new engineering interns: repo access, tooling, and first ticket.',
     department: 'Engineering',
-    status: 'In Progress',
     priority: 'Medium',
     dueDate: '2026-12-20',
+    referenceLinks: ['https://github.com/nexvora/hr-portal'],
+    assignees: [
+      {
+        userId: 'p-008',
+        name: 'Omar Haddad',
+        status: 'In Progress',
+        workLinks: [],
+        updatedAt: '2026-12-16',
+      },
+      {
+        userId: 'p-003',
+        name: 'Priya Sharma',
+        status: 'Done',
+        workLinks: [],
+        updatedAt: '2026-12-14',
+      },
+    ],
     createdBy: 'Priya Sharma',
     createdAt: '2026-12-07',
   },
@@ -296,12 +392,19 @@ export const tasks: Task[] = [
     title: 'Shadow two HR intake calls',
     description:
       'Sit in on the scheduled candidate intake calls and write up a short observations summary.',
-    assigneeId: 'p-009',
-    assigneeName: 'Grace Liu',
     department: 'People Ops',
-    status: 'To Do',
     priority: 'Low',
     dueDate: '2026-12-29',
+    referenceLinks: [],
+    assignees: [
+      {
+        userId: 'p-009',
+        name: 'Grace Liu',
+        status: 'To Do',
+        workLinks: [],
+        updatedAt: '2026-12-12',
+      },
+    ],
     createdBy: 'Daniel Reyes',
     createdAt: '2026-12-12',
   },
@@ -309,13 +412,20 @@ export const tasks: Task[] = [
     id: 't-009',
     title: 'Publish updated remote work policy',
     description:
-      'Legal review is complete. Publish the revised remote work policy and notify all staff by email.',
-    assigneeId: 'p-002',
-    assigneeName: 'Daniel Reyes',
+      'Publish the revised remote work policy and notify all active staff via the portal.',
     department: 'People Ops',
-    status: 'To Do',
     priority: 'High',
     dueDate: '2026-12-23',
+    referenceLinks: [],
+    assignees: [
+      {
+        userId: 'p-002',
+        name: 'Daniel Reyes',
+        status: 'To Do',
+        workLinks: [],
+        updatedAt: '2026-12-11',
+      },
+    ],
     createdBy: 'Amara Okafor',
     createdAt: '2026-12-11',
   },
@@ -324,12 +434,19 @@ export const tasks: Task[] = [
     title: 'Accessibility audit: internal portal',
     description:
       'Run keyboard-only and contrast checks across the portal and log issues for the design team.',
-    assigneeId: 'p-003',
-    assigneeName: 'Priya Sharma',
     department: 'Engineering',
-    status: 'To Do',
     priority: 'Medium',
     dueDate: '2027-01-15',
+    referenceLinks: ['https://hr.wearenexvora.in'],
+    assignees: [
+      {
+        userId: 'p-003',
+        name: 'Priya Sharma',
+        status: 'To Do',
+        workLinks: [],
+        updatedAt: '2026-12-13',
+      },
+    ],
     createdBy: 'Amara Okafor',
     createdAt: '2026-12-13',
   },
@@ -357,7 +474,7 @@ export const comments: Comment[] = [
     taskId: 't-004',
     authorName: 'Sofia Andersson',
     authorRole: 'Employee',
-    body: 'Two variances flagged so far, both in contractor billing. Details in the shared sheet.',
+    body: 'Two tools are near their free-tier limits. Details added in the linked sheet.',
     timestamp: '2026-12-15 15:42',
   },
   {
@@ -381,8 +498,8 @@ export const comments: Comment[] = [
 export const activityLog: ActivityEntry[] = [
   {
     id: 'a-001',
-    actor: 'Daniel Reyes',
-    action: 'Updated task status',
+    actor: 'Priya Sharma',
+    action: 'Submitted for review',
     detail: 'Moved "Migrate legacy auth flow docs" to In Review',
     timestamp: '2026-12-17 14:42',
     category: 'Tasks',
@@ -390,29 +507,21 @@ export const activityLog: ActivityEntry[] = [
   {
     id: 'a-002',
     actor: 'Amara Okafor',
-    action: 'Approved leave request',
-    detail: 'Approved annual leave for Marcus Chen (Dec 23 – Jan 5)',
-    timestamp: '2026-12-17 13:08',
-    category: 'People',
-  },
-  {
-    id: 'a-003',
-    actor: 'Amara Okafor',
     action: 'Role changed',
     detail: 'Changed portal role for Grace Liu from Employee to Intern',
     timestamp: '2026-12-16 17:55',
     category: 'Access',
   },
   {
-    id: 'a-004',
+    id: 'a-003',
     actor: 'System',
     action: 'Backup completed',
-    detail: 'Nightly automated backup finished successfully (2.4 GB)',
+    detail: 'Weekly automated D1 export completed successfully',
     timestamp: '2026-12-16 03:00',
     category: 'System',
   },
   {
-    id: 'a-005',
+    id: 'a-004',
     actor: 'Daniel Reyes',
     action: 'Created task',
     detail: 'Assigned "Shadow two HR intake calls" to Grace Liu',
@@ -420,26 +529,26 @@ export const activityLog: ActivityEntry[] = [
     category: 'Tasks',
   },
   {
-    id: 'a-006',
+    id: 'a-005',
     actor: 'Amara Okafor',
     action: 'Deactivated account',
-    detail: 'Deactivated portal access for a departed contractor',
+    detail: 'Deactivated portal access for Arjun Nair (departed intern)',
     timestamp: '2026-12-14 16:31',
     category: 'Access',
   },
 ];
 
-export const notifications = [
+export const notifications: NotificationItem[] = [
   {
     id: 'n-001',
-    title: 'Payroll reconciliation due tomorrow',
-    body: 'Sofia Andersson’s Q4 reconciliation is due 2026-12-18.',
+    title: 'Task ready for review',
+    body: 'Priya Sharma submitted "Migrate legacy auth flow docs" for review.',
     time: '2h ago',
   },
   {
     id: 'n-002',
-    title: 'New intern onboarding started',
-    body: 'Grace Liu began onboarding today. Checklist is 30% complete.',
+    title: 'Assigned to new task',
+    body: 'Grace Liu was added to "Finalize Q1 onboarding checklist".',
     time: '5h ago',
   },
   {
@@ -464,19 +573,24 @@ export const priorityStyles: Record<Priority, string> = {
   Urgent: 'bg-rose-50 text-rose-700 ring-rose-200',
 };
 
-export const personStatusStyles: Record<Person['status'], string> = {
+export const personStatusStyles: Record<PersonStatus, string> = {
   Active: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  Onboarding: 'bg-sky-50 text-sky-700 ring-sky-200',
-  'On Leave': 'bg-amber-50 text-amber-700 ring-amber-200',
+  Deactivated: 'bg-rose-50 text-rose-700 ring-rose-200',
 };
 
-export const employmentTypeStyles: Record<EmploymentType, string> = {
-  'Full-time': 'bg-indigo-50 text-indigo-700 ring-indigo-200',
-  'Part-time': 'bg-teal-50 text-teal-700 ring-teal-200',
-  Contract: 'bg-violet-50 text-violet-700 ring-violet-200',
-  Internship: 'bg-amber-50 text-amber-700 ring-amber-200',
+export const personTypeStyles: Record<PersonType, string> = {
+  Employee: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+  Intern: 'bg-amber-50 text-amber-700 ring-amber-200',
 };
+
+export function getOverallTaskStatus(task: Task): TaskStatus {
+  if (task.assignees.length === 0) return 'To Do';
+  if (task.assignees.every((a) => a.status === 'Done')) return 'Done';
+  if (task.assignees.some((a) => a.status === 'In Review')) return 'In Review';
+  if (task.assignees.some((a) => a.status === 'In Progress')) return 'In Progress';
+  return 'To Do';
+}
 
 export function isOverdue(task: Task, today = '2026-12-17'): boolean {
-  return task.status !== 'Done' && task.dueDate < today;
+  return getOverallTaskStatus(task) !== 'Done' && task.dueDate < today;
 }

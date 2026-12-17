@@ -13,7 +13,6 @@ import {
   X,
 } from 'lucide-react';
 import { usePortal } from '@/context/PortalContext';
-import { notifications } from '@/data/mockData';
 import type { Role } from '@/data/mockData';
 
 interface NavItem {
@@ -79,7 +78,7 @@ const avatarColors: Record<Role, string> = {
 };
 
 export default function AppShell() {
-  const { role, me, roleSelector, unreadCount } = usePortal();
+  const { role, me, notifications, roleSelector, unreadCount } = usePortal();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const location = useLocation();
@@ -109,7 +108,9 @@ export default function AppShell() {
         >
           <Icon
             className={`h-[18px] w-[18px] ${
-              location.pathname === to ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-500'
+              location.pathname === to
+                ? 'text-indigo-600'
+                : 'text-slate-400 group-hover:text-slate-500'
             }`}
           />
           {label}

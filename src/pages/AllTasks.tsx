@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Plus, Search, X } from 'lucide-react';
+import { CalendarDays, Link2, Plus, Search, X } from 'lucide-react';
 import { usePortal } from '@/context/PortalContext';
 import {
+  getOverallTaskStatus,
   isOverdue,
   priorityStyles,
   taskStatusStyles,
@@ -17,13 +18,18 @@ const priorities: Priority[] = ['Low', 'Medium', 'High', 'Urgent'];
 
 function CreateTaskPanel() {
   const { people, addTask } = usePortal();
+  const activePeople = people.filter((p) => p.status === 'Active');
+
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [assigneeId, setAssigneeId] = useState(people[0]?.id ?? '');
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(
+    activePeople[0]?.id ? [activePeople[0].id] : [],
+  );
   const [department, setDepartment] = useState<(typeof departments)[number]>('Engineering');
   const [priority, setPriority] = useState<Priority>('Medium');
   const [dueDate, setDueDate] = useState('2026-12-31');
+  const [referenceLinksText, setReferenceLinksText] = useState('');
   const [error, setError] = useState('');
 
   if (!open) {
@@ -37,16 +43,43 @@ function CreateTaskPanel() {
     );
   }
 
+  const toggleAssignee = (id: string) => {
+    setAssigneeIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
       setError('Please give the task a title.');
       return;
     }
-    addTask({ title: title.trim(), description: description.trim(), assigneeId, department, priority, dueDate });
+    if (assigneeIds.length === 0) {
+      setError('Select at least one active assignee.');
+      return;
+    }
+
+    const referenceLinks = referenceLinksText
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    addTask({
+      title: title.trim(),
+      description: description.trim(),
+      assigneeIds,
+      department,
+      priority,
+      dueDate,
+      referenceLinks,
+    });
+
     setOpen(false);
     setTitle('');
     setDescription('');
+    setReferenceLinksText('');
+    setAssigneeIds(activePeople[0]?.id ? [activePeople[0].id] : []);
     setError('');
   };
 
@@ -81,19 +114,38 @@ function CreateTaskPanel() {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
-            placeholder="Add context, links, or acceptance criteria…"
+            placeholder="Add context or acceptance criteria…"
             className={field}
           />
         </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Assignee</label>
-          <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={field}>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — {p.title}
-              </option>
-            ))}
-          </select>
+        <div className="sm:col-span-2">
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">
+            Assignees ({assigneeIds.length} selected)
+          </span>
+          <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-2">
+            {activePeople.map((p) => {
+              const checked = assigneeIds.includes(p.id);
+              return (
+                <label
+                  key={p.id}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition ${
+                    checked
+                      ? 'border-indigo-300 bg-indigo-50/70 text-slate-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleAssignee(p.id)}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span className="truncate font-medium">{p.name}</span>
+                  <span className="ml-auto shrink-0 text-xs text-slate-400">{p.type}</span>
+                </label>
+              );
+            })}
+          </div>
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Department</label>
@@ -111,7 +163,11 @@ function CreateTaskPanel() {
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Priority</label>
-          <select value={priority} onChange={(e) => setPriority(e.target.value as Priority)} className={field}>
+          <select
+            value={priority}
+            onChange={(e) => setPriority(e.target.value as Priority)}
+            className={field}
+          >
             {priorities.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -121,7 +177,23 @@ function CreateTaskPanel() {
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Due date</label>
-          <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={field} />
+          <input
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className={field}
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium text-slate-700">
+            Reference links (optional)
+          </label>
+          <input
+            value={referenceLinksText}
+            onChange={(e) => setReferenceLinksText(e.target.value)}
+            placeholder="https://github.com/..., https://docs.google.com/..."
+            className={field}
+          />
         </div>
         {error && <p className="text-sm text-rose-600 sm:col-span-2">{error}</p>}
         <div className="flex justify-end gap-2 sm:col-span-2">
@@ -150,17 +222,24 @@ export default function AllTasks() {
   const [query, setQuery] = useState('');
 
   const filtered = tasks
-    .filter(
-      (t) =>
-        (status === 'All' || t.status === status) &&
-        (t.title.toLowerCase().includes(query.toLowerCase()) ||
-          t.assigneeName.toLowerCase().includes(query.toLowerCase())),
-    )
+    .filter((t) => {
+      const overall = getOverallTaskStatus(t);
+      const matchesStatus = status === 'All' || overall === status;
+      const q = query.trim().toLowerCase();
+      const matchesQuery =
+        !q ||
+        t.title.toLowerCase().includes(q) ||
+        t.assignees.some((a) => a.name.toLowerCase().includes(q));
+      return matchesStatus && matchesQuery;
+    })
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 
   return (
     <div className="space-y-6">
-      <SectionHeader title="All tasks" description="Every task across the company, soonest due first" />
+      <SectionHeader
+        title="All tasks"
+        description="Every task across the company, soonest due first"
+      />
 
       <CreateTaskPanel />
 
@@ -170,7 +249,7 @@ export default function AllTasks() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search tasks or people…"
+            placeholder="Search tasks or assignees…"
             className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
           />
         </label>
@@ -193,36 +272,53 @@ export default function AllTasks() {
 
       <div className="space-y-3">
         {filtered.length === 0 && <PlaceholderNote label="No tasks match this filter." />}
-        {filtered.map((t) => (
-          <Link key={t.id} to={`/tasks/${t.id}`} className="block">
-            <Card className="p-5 transition hover:border-indigo-200 hover:shadow-md">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-medium text-slate-900">{t.title}</p>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    {t.assigneeName} · {t.department}
-                  </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    Due{' '}
-                    {new Date(t.dueDate).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
-                    {isOverdue(t) && (
-                      <span className="font-medium text-rose-600">· Overdue</span>
-                    )}
-                  </p>
+        {filtered.map((t) => {
+          const overallStatus = getOverallTaskStatus(t);
+          const assigneeSummary =
+            t.assignees.length > 0
+              ? t.assignees.map((a) => a.name).join(', ')
+              : 'Unassigned';
+
+          return (
+            <Link key={t.id} to={`/tasks/${t.id}`} className="block">
+              <Card className="p-5 transition hover:border-indigo-200 hover:shadow-md">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900">{t.title}</p>
+                    <p className="mt-0.5 text-sm text-slate-500">
+                      {assigneeSummary} · {t.department}
+                    </p>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <CalendarDays className="h-3.5 w-3.5" />
+                        Due{' '}
+                        {new Date(t.dueDate).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                      </span>
+                      {t.referenceLinks.length > 0 && (
+                        <span className="inline-flex items-center gap-1 text-slate-500">
+                          <Link2 className="h-3.5 w-3.5" />
+                          {t.referenceLinks.length} ref link
+                          {t.referenceLinks.length > 1 ? 's' : ''}
+                        </span>
+                      )}
+                      {isOverdue(t) && (
+                        <span className="font-medium text-rose-600">· Overdue</span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Badge className={taskStatusStyles[overallStatus]}>{overallStatus}</Badge>
+                    <Badge className={priorityStyles[t.priority]}>{t.priority}</Badge>
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <Badge className={taskStatusStyles[t.status]}>{t.status}</Badge>
-                  <Badge className={priorityStyles[t.priority]}>{t.priority}</Badge>
-                </div>
-              </div>
-            </Card>
-          </Link>
-        ))}
+              </Card>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );
