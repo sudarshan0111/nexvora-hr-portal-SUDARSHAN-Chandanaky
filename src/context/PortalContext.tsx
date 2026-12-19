@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -26,6 +27,7 @@ import {
   type TaskAssignee,
   type TaskStatus,
 } from '@/data/mockData';
+import { api } from '@/lib/api';
 
 interface PortalContextValue {
   role: Role;
@@ -69,13 +71,6 @@ interface PortalContextValue {
 
 const PortalContext = createContext<PortalContextValue | null>(null);
 
-const roleToUserId: Record<Role, string> = {
-  Admin: 'p-001',
-  HR: 'p-002',
-  Employee: 'p-003',
-  Intern: 'p-008',
-};
-
 const avatarPalette = [
   'bg-indigo-600',
   'bg-sky-600',
@@ -95,6 +90,48 @@ function todayDate(): string {
   return nowStamp().slice(0, 10);
 }
 
+function mapApiPerson(row: Record<string, unknown>, idx: number): Person {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? 'Team Member'),
+    title: String(row.role ?? 'Employee'),
+    role: (row.role as Role) || 'Employee',
+    type: (row.type as PersonType) || 'Employee',
+    department: (row.department as Department) || 'Engineering',
+    email: String(row.email ?? ''),
+    location: 'India',
+    reportingToId: null,
+    startDate: String(row.created_at ?? todayDate()).slice(0, 10),
+    status: (row.status as PersonStatus) || 'Active',
+    avatarColor: avatarPalette[idx % avatarPalette.length],
+  };
+}
+
+function mapApiTask(row: Record<string, unknown>, peopleById: Map<string, Person>): Task {
+  const rawAssignees = Array.isArray(row.assignees) ? (row.assignees as Array<Record<string, unknown>>) : [];
+  const assignees: TaskAssignee[] = rawAssignees.map((a) => ({
+    userId: String(a.person_id ?? a.userId ?? ''),
+    name: String(a.person_name ?? peopleById.get(String(a.person_id))?.name ?? 'Team Member'),
+    status: (a.status as TaskStatus) || 'To Do',
+    workLinks: Array.isArray(a.work_links) ? (a.work_links as string[]) : [],
+    updatedAt: String(a.updated_at ?? todayDate()).slice(0, 10),
+  }));
+
+  const createdById = String(row.created_by ?? '');
+  return {
+    id: String(row.id),
+    title: String(row.title ?? ''),
+    description: String(row.description ?? ''),
+    department: (row.department as Department) || 'Engineering',
+    priority: (row.priority as Priority) || 'Medium',
+    dueDate: String(row.due_date ?? todayDate()).slice(0, 10),
+    referenceLinks: Array.isArray(row.reference_links) ? (row.reference_links as string[]) : [],
+    assignees,
+    createdBy: peopleById.get(createdById)?.name ?? createdById,
+    createdAt: String(row.created_at ?? todayDate()).slice(0, 10),
+  };
+}
+
 export function PortalProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role>('Admin');
   const [people, setPeople] = useState<Person[]>(seedPeople);
@@ -103,7 +140,47 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>(seedActivity);
   const [notifications, setNotifications] = useState<NotificationItem[]>(seedNotifications);
 
-  const me = people.find((p) => p.id === roleToUserId[role]) ?? people[0];
+  useEffect(() => {
+    let active = true;
+    async function loadFromApi() {
+      try {
+        const [apiPeople, apiTasks, apiNotifications] = await Promise.all([
+          api.getPeople(),
+          api.getTasks(),
+          api.getNotifications(),
+        ]);
+        if (!active) return;
+
+        if (apiPeople.length > 0) {
+          const mappedPeople = apiPeople.map(mapApiPerson);
+          const peopleById = new Map(mappedPeople.map((p) => [p.id, p]));
+          setPeople(mappedPeople);
+          setTasks(apiTasks.map((t) => mapApiTask(t, peopleById)));
+        }
+        if (apiNotifications.length > 0) {
+          setNotifications(
+            apiNotifications.map((n) => ({
+              id: String(n.id),
+              title: String(n.title ?? ''),
+              body: String(n.body ?? ''),
+              time: String(n.created_at ?? 'Just now'),
+              read: Boolean(n.is_read),
+            })),
+          );
+        }
+      } catch (err) {
+        console.warn('API unavailable, using local seed data:', err);
+      }
+    }
+    loadFromApi();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const me =
+    people.find((p) => p.role === role) ??
+    people[0];
 
   const logActivity = (
     action: string,
@@ -178,6 +255,18 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         `${me.name} assigned "${task.title}" to ${a.name}.`,
       );
     });
+
+    api.createTask({
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      priority: task.priority,
+      due_date: task.dueDate,
+      reference_links: cleanRefs,
+      created_by: me.id,
+      assignee_ids: input.assigneeIds,
+    }).catch((err) => console.error('Failed to persist task:', err));
+
     return task;
   };
 
@@ -211,11 +300,18 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         return { ...t, assignees: nextAssignees };
       }),
     );
+
+    api.updateAssignee(taskId, userId, {
+      status,
+      actor_id: me.id,
+    }).catch((err) => console.error('Failed to update status:', err));
   };
 
   const addWorkLink = (taskId: string, userId: string, url: string) => {
     const trimmed = url.trim();
     if (!trimmed) return;
+    let nextLinks: string[] = [];
+
     setTasks((prev) =>
       prev.map((t) => {
         if (t.id !== taskId) return t;
@@ -223,10 +319,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         const nextAssignees = t.assignees.map((a) => {
           if (a.userId !== userId) return a;
           targetName = a.name;
-          if (a.workLinks.includes(trimmed)) return a;
+          if (a.workLinks.includes(trimmed)) {
+            nextLinks = a.workLinks;
+            return a;
+          }
+          nextLinks = [...a.workLinks, trimmed];
           return {
             ...a,
-            workLinks: [...a.workLinks, trimmed],
+            workLinks: nextLinks,
             updatedAt: todayDate(),
           };
         });
@@ -240,6 +340,10 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         return { ...t, assignees: nextAssignees };
       }),
     );
+
+    api.updateAssignee(taskId, userId, {
+      work_links: nextLinks,
+    }).catch((err) => console.error('Failed to save work link:', err));
   };
 
   const approveAssigneeTask = (taskId: string, assigneeId: string) => {
@@ -266,6 +370,13 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         return { ...t, assignees: nextAssignees };
       }),
     );
+
+    api.reviewTask(taskId, {
+      decision: 'approve',
+      person_id: assigneeId,
+      reviewer_id: me.id,
+      note: `Approved by ${me.name}`,
+    }).catch((err) => console.error('Failed to approve task:', err));
   };
 
   const sendBackAssigneeTask = (
@@ -318,6 +429,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       'Task sent back for changes',
       `${me.name} sent back "${taskTitle}" for ${assigneeLabel}: "${trimmed.slice(0, 60)}${trimmed.length > 60 ? '…' : ''}"`,
     );
+
+    api.reviewTask(taskId, {
+      decision: 'send_back',
+      person_id: assigneeId,
+      reviewer_id: me.id,
+      note: trimmed,
+    }).catch((err) => console.error('Failed to send back task:', err));
+
     return true;
   };
 
@@ -340,6 +459,11 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       `Commented on a task: "${trimmed.slice(0, 40)}${trimmed.length > 40 ? '…' : ''}"`,
       'Tasks',
     );
+
+    api.addComment(taskId, {
+      author_id: me.id,
+      body: trimmed,
+    }).catch((err) => console.error('Failed to save comment:', err));
   };
 
   const addPerson: PortalContextValue['addPerson'] = (input) => {
@@ -367,6 +491,16 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       'New team member added',
       `${person.name} joined ${person.department} as ${person.type}.`,
     );
+
+    api.createPerson({
+      id: person.id,
+      name: person.name,
+      email: person.email,
+      role: person.role,
+      type: person.type,
+      status: person.status,
+      department: person.department,
+    }).catch((err) => console.error('Failed to create person:', err));
   };
 
   const updatePerson = (id: string, updates: Partial<Omit<Person, 'id'>>) => {
@@ -382,14 +516,22 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         return next;
       }),
     );
+
+    api.updatePerson(id, {
+      name: updates.name,
+      role: updates.role,
+      type: updates.type,
+      status: updates.status,
+      department: updates.department,
+    }).catch((err) => console.error('Failed to update person:', err));
   };
 
   const togglePersonStatus = (id: string) => {
+    let nextStatus: PersonStatus = 'Active';
     setPeople((prev) =>
       prev.map((p) => {
         if (p.id !== id) return p;
-        const nextStatus: PersonStatus =
-          p.status === 'Active' ? 'Deactivated' : 'Active';
+        nextStatus = p.status === 'Active' ? 'Deactivated' : 'Active';
         logActivity(
           nextStatus === 'Deactivated' ? 'Deactivated account' : 'Reactivated account',
           `Set ${p.name}'s account status to ${nextStatus}`,
@@ -397,6 +539,10 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         );
         return { ...p, status: nextStatus };
       }),
+    );
+
+    api.updatePerson(id, { status: nextStatus }).catch((err) =>
+      console.error('Failed to toggle person status:', err),
     );
   };
 
