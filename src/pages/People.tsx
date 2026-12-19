@@ -1,3 +1,4 @@
+// [SECTION 1: IMPORTS & CONSTANTS]
 import { useState, type FormEvent } from 'react';
 import {
   CalendarDays,
@@ -36,6 +37,7 @@ const departments: Department[] = [
 
 const statusFilters: (PersonStatus | 'All')[] = ['All', 'Active', 'Deactivated'];
 
+// [SECTION 2: ADD / EDIT PERSON MODAL]
 interface PersonModalProps {
   initial?: Person | null;
   people: Person[];
@@ -107,6 +109,7 @@ function PersonModal({ initial, people, onClose, onSave }: PersonModalProps) {
             {initial ? 'Edit person' : 'Add person'}
           </h3>
           <button
+            type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
             aria-label="Close modal"
@@ -261,6 +264,7 @@ function PersonModal({ initial, people, onClose, onSave }: PersonModalProps) {
   );
 }
 
+// [SECTION 3: PEOPLE DIRECTORY PAGE & FILTERING]
 export default function People() {
   const { role, people, addPerson, updatePerson, togglePersonStatus } =
     usePortal();
@@ -284,6 +288,7 @@ export default function People() {
     const q = query.toLowerCase();
     const matchesQuery =
       !q ||
+      p.id.toLowerCase().includes(q) ||
       p.name.toLowerCase().includes(q) ||
       p.title.toLowerCase().includes(q) ||
       p.department.toLowerCase().includes(q) ||
@@ -293,12 +298,14 @@ export default function People() {
 
   return (
     <div className="space-y-6">
+      {/* [SECTION 4: HEADER & SEARCH / STATUS CONTROLS] */}
       <SectionHeader
         title="People directory"
         description={`${activeCount} active · ${people.length} total team members (employees and interns)`}
         action={
           canManage ? (
             <button
+              type="button"
               onClick={() => {
                 setEditing(null);
                 setModalOpen(true);
@@ -317,13 +324,14 @@ export default function People() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, title, or department…"
+            placeholder="Search by ID, name, title, or department…"
             className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
           />
         </label>
         <div className="flex flex-wrap gap-1.5">
           {statusFilters.map((f) => (
             <button
+              type="button"
               key={f}
               onClick={() => setStatusFilter(f)}
               className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
@@ -338,6 +346,7 @@ export default function People() {
         </div>
       </div>
 
+      {/* [SECTION 5: PEOPLE CARDS GRID WITH READ-ONLY ID BADGE] */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {filtered.length === 0 && (
           <PlaceholderNote label="No people match your search." />
@@ -360,8 +369,13 @@ export default function People() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium text-slate-900">{p.name}</p>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-medium text-slate-900">{p.name}</p>
+                      <Badge className="bg-slate-100 font-mono text-[11px] text-slate-600 ring-slate-200">
+                        {p.id}
+                      </Badge>
+                    </div>
                     <p className="text-sm text-slate-500">{p.title}</p>
                   </div>
                   <Badge className={personStatusStyles[p.status]}>
@@ -406,6 +420,7 @@ export default function People() {
                 {canManage && (
                   <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3">
                     <button
+                      type="button"
                       onClick={() => {
                         setEditing(p);
                         setModalOpen(true);
@@ -415,6 +430,7 @@ export default function People() {
                       <Pencil className="h-3 w-3" /> Edit
                     </button>
                     <button
+                      type="button"
                       onClick={() => togglePersonStatus(p.id)}
                       className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
                         p.status === 'Active'
@@ -440,6 +456,7 @@ export default function People() {
         ))}
       </div>
 
+      {/* [SECTION 6: MODAL MOUNT] */}
       {modalOpen && (
         <PersonModal
           initial={editing}

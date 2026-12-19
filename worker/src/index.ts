@@ -36,28 +36,66 @@ app.get('/api/health', async (c) => {
 
 app.get('/api/people', async (c) => {
   const { results } = await c.env.DB.prepare(
-    'SELECT id, name, email, role, type, status, department, created_at, updated_at FROM people ORDER BY name ASC'
+    `SELECT id, name, email, role, type, status, department, created_at, updated_at
+     FROM people
+     ORDER BY CASE WHEN id GLOB 'p[0-9]*' THEN CAST(SUBSTR(id, 2) AS INTEGER) ELSE 999999 END ASC, name ASC`
   ).all();
   return c.json(results);
 });
 
 app.post('/api/people', async (c) => {
   const body = await readJson(c);
-  const id = body.id || uid('p');
-  await c.env.DB.prepare(
-    `INSERT INTO people (id, name, email, role, type, status, department)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).bind(
-    id,
-    body.name,
-    body.email,
-    body.role || 'Employee',
-    body.type || 'Employee',
-    body.status || 'Active',
-    body.department || null
-  ).run();
-  const created = await c.env.DB.prepare('SELECT * FROM people WHERE id = ?').bind(id).first();
-  return c.json(created, 201);
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim() : '';
+
+  if (!name || !email) {
+    return c.json({ error: 'name and email are required' }, 400);
+  }
+
+  const maxAttempts = 5;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const row = await c.env.DB.prepare(
+      `SELECT MAX(CAST(SUBSTR(id, 2) AS INTEGER)) AS max_num
+       FROM people
+       WHERE id GLOB 'p[0-9]*'`
+    ).first<{ max_num: number | null }>();
+
+    const nextNum = (row?.max_num ?? 0) + 1;
+    const id = `p${nextNum}`;
+
+    try {
+      await c.env.DB.prepare(
+        `INSERT INTO people (id, name, email, role, type, status, department)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        id,
+        name,
+        email,
+        body.role || 'Employee',
+        body.type || 'Employee',
+        body.status || 'Active',
+        body.department || null
+      ).run();
+
+      const created = await c.env.DB.prepare('SELECT * FROM people WHERE id = ?').bind(id).first();
+      return c.json(created, 201);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isIdConflict =
+        msg.includes('UNIQUE constraint failed') && msg.includes('people.id');
+      const isEmailConflict =
+        msg.includes('UNIQUE constraint failed') && msg.includes('people.email');
+
+      if (isEmailConflict) {
+        return c.json({ error: 'A person with this email already exists' }, 409);
+      }
+      if (!isIdConflict || attempt === maxAttempts - 1) {
+        return c.json({ error: msg }, isIdConflict ? 409 : 500);
+      }
+    }
+  }
+
+  return c.json({ error: 'Could not allocate sequential person id' }, 409);
 });
 
 app.patch('/api/people/:id', async (c) => {

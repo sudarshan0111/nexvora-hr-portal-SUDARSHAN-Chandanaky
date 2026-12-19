@@ -1,3 +1,4 @@
+// [SECTION 1: IMPORTS & CONTEXT INTERFACE]
 import {
   createContext,
   useContext,
@@ -80,6 +81,7 @@ const avatarPalette = [
   'bg-teal-600',
 ];
 
+// [SECTION 2: DATE HELPERS & API MAPPERS]
 function nowStamp(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -132,6 +134,7 @@ function mapApiTask(row: Record<string, unknown>, peopleById: Map<string, Person
   };
 }
 
+// [SECTION 3: PROVIDER STATE & INITIAL API HYDRATION]
 export function PortalProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role>('Admin');
   const [people, setPeople] = useState<Person[]>(seedPeople);
@@ -182,6 +185,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     people.find((p) => p.role === role) ??
     people[0];
 
+  // [SECTION 4: ACTIVITY & NOTIFICATION HELPERS]
   const logActivity = (
     action: string,
     detail: string,
@@ -213,6 +217,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     ]);
   };
 
+  // [SECTION 5: TASK & REVIEW ACTIONS]
   const addTask: PortalContextValue['addTask'] = (input) => {
     const cleanRefs = (input.referenceLinks ?? [])
       .map((u) => u.trim())
@@ -466,41 +471,54 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     }).catch((err) => console.error('Failed to save comment:', err));
   };
 
-  const addPerson: PortalContextValue['addPerson'] = (input) => {
-    const person: Person = {
-      id: `p-${Date.now()}`,
-      name: input.name.trim(),
-      title: input.title.trim(),
-      role: input.role,
-      type: input.type,
-      department: input.department,
-      email: input.email.trim(),
-      location: input.location.trim(),
-      reportingToId: input.reportingToId,
-      startDate: input.startDate,
-      status: 'Active',
-      avatarColor: avatarPalette[people.length % avatarPalette.length],
-    };
-    setPeople((prev) => [...prev, person]);
-    logActivity(
-      'Added person',
-      `Added ${person.name} (${person.role}, ${person.type})`,
-      'People',
-    );
-    pushNotification(
-      'New team member added',
-      `${person.name} joined ${person.department} as ${person.type}.`,
-    );
+  // [SECTION 6: PEOPLE MANAGEMENT (SERVER-AUTHORITATIVE p<N> ID)]
+  const addPerson: PortalContextValue['addPerson'] = async (input) => {
+    const trimmedName = input.name.trim();
+    const trimmedEmail = input.email.trim();
 
-    api.createPerson({
-      id: person.id,
-      name: person.name,
-      email: person.email,
-      role: person.role,
-      type: person.type,
-      status: person.status,
-      department: person.department,
-    }).catch((err) => console.error('Failed to create person:', err));
+    try {
+      const created = await api.createPerson({
+        name: trimmedName,
+        email: trimmedEmail,
+        role: input.role,
+        type: input.type,
+        status: 'Active',
+        department: input.department,
+      });
+
+      const row = (created && typeof created === 'object'
+        ? created
+        : {}) as Record<string, unknown>;
+
+      const serverId = String(row.id ?? '');
+      const person: Person = {
+        id: serverId,
+        name: String(row.name ?? trimmedName),
+        title: input.title.trim() || String(row.role ?? input.role),
+        role: (row.role as Role) || input.role,
+        type: (row.type as PersonType) || input.type,
+        department: (row.department as Department) || input.department,
+        email: String(row.email ?? trimmedEmail),
+        location: input.location.trim(),
+        reportingToId: input.reportingToId,
+        startDate: String(row.created_at ?? input.startDate).slice(0, 10),
+        status: (row.status as PersonStatus) || 'Active',
+        avatarColor: avatarPalette[people.length % avatarPalette.length],
+      };
+
+      setPeople((prev) => [...prev, person]);
+      logActivity(
+        'Added person',
+        `Added ${person.name} (${person.id} · ${person.role}, ${person.type})`,
+        'People',
+      );
+      pushNotification(
+        'New team member added',
+        `${person.name} joined ${person.department} as ${person.type}.`,
+      );
+    } catch (err) {
+      console.error('Failed to create person:', err);
+    }
   };
 
   const updatePerson = (id: string, updates: Partial<Omit<Person, 'id'>>) => {
@@ -546,6 +564,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  // [SECTION 7: ROLE SELECTOR, MEMOIZED VALUE & HOOK EXPORT]
   const roleSelector = (
     <label className="relative block">
       <span className="sr-only">Demo role</span>
