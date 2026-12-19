@@ -39,6 +39,7 @@ interface PortalContextValue {
   comments: Comment[];
   activityLog: ActivityEntry[];
   notifications: NotificationItem[];
+  apiError: string | null;
   addTask: (input: {
     title: string;
     description: string;
@@ -63,7 +64,7 @@ interface PortalContextValue {
     location: string;
     reportingToId: string | null;
     startDate: string;
-  }) => void;
+  }) => Promise<boolean>;
   updatePerson: (id: string, updates: Partial<Omit<Person, 'id'>>) => void;
   togglePersonStatus: (id: string) => void;
   unreadCount: number;
@@ -142,6 +143,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const [comments, setComments] = useState<Comment[]>(seedComments);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>(seedActivity);
   const [notifications, setNotifications] = useState<NotificationItem[]>(seedNotifications);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -154,10 +156,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         ]);
         if (!active) return;
 
+        const mappedPeople = apiPeople.map(mapApiPerson);
+        const peopleById = new Map(
+          (apiPeople.length > 0 ? mappedPeople : people).map((p) => [p.id, p]),
+        );
         if (apiPeople.length > 0) {
-          const mappedPeople = apiPeople.map(mapApiPerson);
-          const peopleById = new Map(mappedPeople.map((p) => [p.id, p]));
           setPeople(mappedPeople);
+        }
+        if (apiTasks.length > 0) {
           setTasks(apiTasks.map((t) => mapApiTask(t, peopleById)));
         }
         if (apiNotifications.length > 0) {
@@ -171,8 +177,13 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             })),
           );
         }
+        setApiError(null);
       } catch (err) {
+        if (!active) return;
+        const message =
+          err instanceof Error ? err.message : 'Unknown error while loading data.';
         console.warn('API unavailable, using local seed data:', err);
+        setApiError(message);
       }
     }
     loadFromApi();
@@ -516,8 +527,16 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         'New team member added',
         `${person.name} joined ${person.department} as ${person.type}.`,
       );
+      setApiError(null);
+      return true;
     } catch (err) {
       console.error('Failed to create person:', err);
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : 'Unknown error while creating the person.',
+      );
+      return false;
     }
   };
 
@@ -594,6 +613,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       comments,
       activityLog,
       notifications,
+      apiError,
       addTask,
       updateAssigneeStatus,
       addWorkLink,
@@ -607,7 +627,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       roleSelector,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [role, me, people, tasks, comments, activityLog, notifications, roleSelector],
+    [role, me, people, tasks, comments, activityLog, notifications, apiError, roleSelector],
   );
 
   return (

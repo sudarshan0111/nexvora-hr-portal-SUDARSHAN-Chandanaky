@@ -25,6 +25,7 @@ import {
   type Role,
 } from '@/data/mockData';
 import { Badge, Card, PlaceholderNote, SectionHeader } from '@/components/ui';
+import { AlertTriangle } from 'lucide-react';
 
 const departments: Department[] = [
   'Engineering',
@@ -41,6 +42,7 @@ const statusFilters: (PersonStatus | 'All')[] = ['All', 'Active', 'Deactivated']
 interface PersonModalProps {
   initial?: Person | null;
   people: Person[];
+  submissionBlocked: boolean;
   onClose: () => void;
   onSave: (data: {
     name: string;
@@ -55,7 +57,7 @@ interface PersonModalProps {
   }) => void;
 }
 
-function PersonModal({ initial, people, onClose, onSave }: PersonModalProps) {
+function PersonModal({ initial, people, submissionBlocked, onClose, onSave }: PersonModalProps) {
   const [name, setName] = useState(initial?.name ?? '');
   const [title, setTitle] = useState(initial?.title ?? '');
   const [role, setRole] = useState<Role>(initial?.role ?? 'Employee');
@@ -79,6 +81,7 @@ function PersonModal({ initial, people, onClose, onSave }: PersonModalProps) {
       setError('Name and work email are required.');
       return;
     }
+    if (submissionBlocked) return;
     onSave({
       name: name.trim(),
       title: title.trim() || role,
@@ -253,7 +256,8 @@ function PersonModal({ initial, people, onClose, onSave }: PersonModalProps) {
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700"
+              disabled={submissionBlocked}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
             >
               {initial ? 'Save changes' : 'Add person'}
             </button>
@@ -266,7 +270,7 @@ function PersonModal({ initial, people, onClose, onSave }: PersonModalProps) {
 
 // [SECTION 3: PEOPLE DIRECTORY PAGE & FILTERING]
 export default function People() {
-  const { role, people, addPerson, updatePerson, togglePersonStatus } =
+  const { role, people, apiError, addPerson, updatePerson, togglePersonStatus } =
     usePortal();
   const canManage = role === 'Admin' || role === 'HR';
 
@@ -274,6 +278,7 @@ export default function People() {
   const [statusFilter, setStatusFilter] = useState<PersonStatus | 'All'>('All');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Person | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   const nameById = (id: string | null): string => {
     if (!id) return '—';
@@ -295,6 +300,32 @@ export default function People() {
       p.email.toLowerCase().includes(q);
     return matchesStatus && matchesQuery;
   });
+
+  const handleSave = async (data: {
+    name: string;
+    title: string;
+    role: Role;
+    type: PersonType;
+    department: Department;
+    email: string;
+    location: string;
+    reportingToId: string | null;
+    startDate: string;
+  }) => {
+    if (editing) {
+      updatePerson(editing.id, data);
+      setSaveFailed(false);
+      setModalOpen(false);
+      return;
+    }
+    const ok = await addPerson(data);
+    if (!ok) {
+      setSaveFailed(true);
+      return;
+    }
+    setSaveFailed(false);
+    setModalOpen(false);
+  };
 
   return (
     <div className="space-y-6">
@@ -345,6 +376,20 @@ export default function People() {
           ))}
         </div>
       </div>
+
+      {apiError && (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <div className="text-sm text-amber-900">
+            <p className="font-medium">Live data could not be loaded</p>
+            <p className="mt-0.5 text-amber-800">{apiError}</p>
+            <p className="mt-0.5 text-amber-700">
+              Showing locally stored demo data instead. Adding or editing people may
+              not be saved until the connection is restored.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* [SECTION 5: PEOPLE CARDS GRID WITH READ-ONLY ID BADGE] */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -461,14 +506,12 @@ export default function People() {
         <PersonModal
           initial={editing}
           people={people}
-          onClose={() => setModalOpen(false)}
-          onSave={(data) => {
-            if (editing) {
-              updatePerson(editing.id, data);
-            } else {
-              addPerson(data);
-            }
+          submissionBlocked={saveFailed}
+          onClose={() => {
+            setModalOpen(false);
+            setSaveFailed(false);
           }}
+          onSave={handleSave}
         />
       )}
     </div>

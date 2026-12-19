@@ -1,16 +1,28 @@
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const envBase = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+const BASE_URL = (envBase || 'http://127.0.0.1:8787').replace(/\/+$/, '');
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    throw new Error(
+      `Could not reach the API at ${BASE_URL}${path}: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || `Request failed: ${res.status}`);
+    throw new Error(
+      `Request to ${path} failed with status ${res.status}${text ? `: ${text}` : ''}`,
+    );
   }
   return res.json() as Promise<T>;
 }
