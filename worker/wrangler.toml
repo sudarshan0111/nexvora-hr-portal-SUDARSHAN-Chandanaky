@@ -5,4 +5,4 @@ compatibility_date = "2026-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "nexvora-hr-db"
-database_id = "YOUR_DATABASE_ID_HERE"
+database_id = "2840c936-3e2b-4a6e-881f-59b8c96611e5"

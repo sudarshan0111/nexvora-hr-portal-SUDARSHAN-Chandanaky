@@ -1,12 +1,14 @@
 // [SECTION 1: IMPORTS & CONSTANTS]
 import { useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   CalendarDays,
   Mail,
   MapPin,
   Pencil,
   Plus,
   Search,
+  Trash2,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -25,7 +27,6 @@ import {
   type Role,
 } from '@/data/mockData';
 import { Badge, Card, PlaceholderNote, SectionHeader } from '@/components/ui';
-import { AlertTriangle } from 'lucide-react';
 
 const departments: Department[] = [
   'Engineering',
@@ -54,7 +55,7 @@ interface PersonModalProps {
     location: string;
     reportingToId: string | null;
     startDate: string;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 function PersonModal({ initial, people, submissionBlocked, onClose, onSave }: PersonModalProps) {
@@ -75,14 +76,14 @@ function PersonModal({ initial, people, submissionBlocked, onClose, onSave }: Pe
   );
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) {
       setError('Name and work email are required.');
       return;
     }
     if (submissionBlocked) return;
-    onSave({
+    await onSave({
       name: name.trim(),
       title: title.trim() || role,
       role,
@@ -93,7 +94,6 @@ function PersonModal({ initial, people, submissionBlocked, onClose, onSave }: Pe
       reportingToId: reportingToId || null,
       startDate,
     });
-    onClose();
   };
 
   const field =
@@ -270,8 +270,16 @@ function PersonModal({ initial, people, submissionBlocked, onClose, onSave }: Pe
 
 // [SECTION 3: PEOPLE DIRECTORY PAGE & FILTERING]
 export default function People() {
-  const { role, people, apiError, addPerson, updatePerson, togglePersonStatus } =
-    usePortal();
+  const {
+    role,
+    me,
+    people,
+    apiError,
+    addPerson,
+    updatePerson,
+    togglePersonStatus,
+    deletePerson,
+  } = usePortal();
   const canManage = role === 'Admin' || role === 'HR';
 
   const [query, setQuery] = useState('');
@@ -279,6 +287,7 @@ export default function People() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Person | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const nameById = (id: string | null): string => {
     if (!id) return '—';
@@ -313,7 +322,7 @@ export default function People() {
     startDate: string;
   }) => {
     if (editing) {
-      updatePerson(editing.id, data);
+      await updatePerson(editing.id, data);
       setSaveFailed(false);
       setModalOpen(false);
       return;
@@ -325,6 +334,19 @@ export default function People() {
     }
     setSaveFailed(false);
     setModalOpen(false);
+  };
+
+  const handleDelete = async (person: Person) => {
+    const ok = window.confirm(
+      `Delete ${person.name} permanently? This cannot be undone.`,
+    );
+    if (!ok) return;
+    setDeletingId(person.id);
+    try {
+      await deletePerson(person.id);
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -339,6 +361,7 @@ export default function People() {
               type="button"
               onClick={() => {
                 setEditing(null);
+                setSaveFailed(false);
                 setModalOpen(true);
               }}
               className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700"
@@ -463,11 +486,12 @@ export default function People() {
                 </div>
 
                 {canManage && (
-                  <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3">
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                     <button
                       type="button"
                       onClick={() => {
                         setEditing(p);
+                        setSaveFailed(false);
                         setModalOpen(true);
                       }}
                       className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -479,7 +503,7 @@ export default function People() {
                       onClick={() => togglePersonStatus(p.id)}
                       className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
                         p.status === 'Active'
-                          ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                          ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
                           : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                       }`}
                     >
@@ -493,6 +517,17 @@ export default function People() {
                         </>
                       )}
                     </button>
+                    {role === 'Admin' && p.id !== me.id && (
+                      <button
+                        type="button"
+                        disabled={deletingId === p.id}
+                        onClick={() => handleDelete(p)}
+                        className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3 w-3" />{' '}
+                        {deletingId === p.id ? 'Deleting…' : 'Delete'}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

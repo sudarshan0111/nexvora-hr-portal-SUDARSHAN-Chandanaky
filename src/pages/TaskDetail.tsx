@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CalendarDays,
@@ -9,6 +9,7 @@ import {
   MessageSquare,
   RotateCcw,
   Send,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { usePortal } from '@/context/PortalContext';
@@ -25,6 +26,7 @@ const statusFlow: TaskStatus[] = ['To Do', 'In Progress', 'In Review', 'Done'];
 
 export default function TaskDetail() {
   const { taskId } = useParams<{ taskId: string }>();
+  const navigate = useNavigate();
   const {
     tasks,
     comments,
@@ -35,6 +37,7 @@ export default function TaskDetail() {
     approveAssigneeTask,
     sendBackAssigneeTask,
     addComment,
+    deleteTask,
   } = usePortal();
 
   const [draft, setDraft] = useState('');
@@ -42,6 +45,7 @@ export default function TaskDetail() {
   const [sendBackTarget, setSendBackTarget] = useState<string | null>(null);
   const [sendBackReason, setSendBackReason] = useState('');
   const [sendBackError, setSendBackError] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const task = tasks.find((t) => t.id === taskId);
 
@@ -114,6 +118,20 @@ export default function TaskDetail() {
     }
   };
 
+  const handleDeleteTask = async () => {
+    const ok = window.confirm(
+      `Delete task "${task.title}"? This removes it for all assignees.`,
+    );
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      await deleteTask(task.id);
+      navigate('/all-tasks');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <Link
@@ -136,9 +154,20 @@ export default function TaskDetail() {
               })}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge className={taskStatusStyles[overallStatus]}>{overallStatus}</Badge>
             <Badge className={priorityStyles[task.priority]}>{task.priority}</Badge>
+            {role === 'Admin' && (
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDeleteTask}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {deleting ? 'Deleting…' : 'Delete task'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -421,6 +450,7 @@ export default function TaskDetail() {
             className="flex-1 resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
           />
           <button
+            type="button"
             onClick={sendComment}
             disabled={!draft.trim()}
             className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"

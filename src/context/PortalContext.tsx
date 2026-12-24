@@ -7,13 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ChevronDown, ShieldCheck } from 'lucide-react';
 import {
   activityLog as seedActivity,
   comments as seedComments,
   notifications as seedNotifications,
   people as seedPeople,
-  roles,
   tasks as seedTasks,
   type ActivityEntry,
   type Comment,
@@ -30,9 +28,15 @@ import {
 } from '@/data/mockData';
 import { api } from '@/lib/api';
 
+export interface AuthSessionUser {
+  id: string;
+  person_id?: string | null;
+  username: string;
+  role: 'admin' | 'hr' | 'employee' | 'intern';
+}
+
 interface PortalContextValue {
   role: Role;
-  setRole: (role: Role) => void;
   me: Person;
   people: Person[];
   tasks: Task[];
@@ -49,6 +53,7 @@ interface PortalContextValue {
     dueDate: string;
     referenceLinks?: string[];
   }) => Task;
+  deleteTask: (id: string) => Promise<boolean>;
   updateAssigneeStatus: (taskId: string, userId: string, status: TaskStatus) => void;
   addWorkLink: (taskId: string, userId: string, url: string) => void;
   approveAssigneeTask: (taskId: string, assigneeId: string) => void;
@@ -67,8 +72,11 @@ interface PortalContextValue {
   }) => Promise<boolean>;
   updatePerson: (id: string, updates: Partial<Omit<Person, 'id'>>) => void;
   togglePersonStatus: (id: string) => void;
+  deletePerson: (id: string) => Promise<boolean>;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
   unreadCount: number;
-  roleSelector: ReactNode;
+  logout: () => void;
 }
 
 const PortalContext = createContext<PortalContextValue | null>(null);
@@ -81,6 +89,19 @@ const avatarPalette = [
   'bg-amber-600',
   'bg-teal-600',
 ];
+
+function toDisplayRole(role?: string): Role {
+  switch ((role ?? '').toLowerCase()) {
+    case 'admin':
+      return 'Admin';
+    case 'hr':
+      return 'HR';
+    case 'intern':
+      return 'Intern';
+    default:
+      return 'Employee';
+  }
+}
 
 // [SECTION 2: DATE HELPERS & API MAPPERS]
 function nowStamp(): string {
@@ -98,7 +119,7 @@ function mapApiPerson(row: Record<string, unknown>, idx: number): Person {
     id: String(row.id),
     name: String(row.name ?? 'Team Member'),
     title: String(row.role ?? 'Employee'),
-    role: (row.role as Role) || 'Employee',
+    role: toDisplayRole(String(row.role ?? 'Employee')),
     type: (row.type as PersonType) || 'Employee',
     department: (row.department as Department) || 'Engineering',
     email: String(row.email ?? ''),
@@ -111,7 +132,9 @@ function mapApiPerson(row: Record<string, unknown>, idx: number): Person {
 }
 
 function mapApiTask(row: Record<string, unknown>, peopleById: Map<string, Person>): Task {
-  const rawAssignees = Array.isArray(row.assignees) ? (row.assignees as Array<Record<string, unknown>>) : [];
+  const rawAssignees = Array.isArray(row.assignees)
+    ? (row.assignees as Array<Record<string, unknown>>)
+    : [];
   const assignees: TaskAssignee[] = rawAssignees.map((a) => ({
     userId: String(a.person_id ?? a.userId ?? ''),
     name: String(a.person_name ?? peopleById.get(String(a.person_id))?.name ?? 'Team Member'),
@@ -136,8 +159,15 @@ function mapApiTask(row: Record<string, unknown>, peopleById: Map<string, Person
 }
 
 // [SECTION 3: PROVIDER STATE & INITIAL API HYDRATION]
-export function PortalProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<Role>('Admin');
+export function PortalProvider({
+  children,
+  currentUser,
+  onLogout,
+}: {
+  children: ReactNode;
+  currentUser?: AuthSessionUser | null;
+  onLogout?: () => void;
+}) {
   const [people, setPeople] = useState<Person[]>(seedPeople);
   const [tasks, setTasks] = useState<Task[]>(seedTasks);
   const [comments, setComments] = useState<Comment[]>(seedComments);
@@ -192,9 +222,15 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const me =
-    people.find((p) => p.role === role) ??
-    people[0];
+  const role: Role = toDisplayRole(currentUser?.role);
+
+  const me = useMemo(() => {
+    if (currentUser?.person_id) {
+      const matched = people.find((p) => p.id === currentUser.person_id);
+      if (matched) return matched;
+    }
+    return people.find((p) => p.role === role) ?? people[0];
+  }, [currentUser?.person_id, people, role]);
 
   // [SECTION 4: ACTIVITY & NOTIFICATION HELPERS]
   const logActivity = (
@@ -221,12 +257,49 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title,
         body,
-        time: 'Just now',
+        time: nowStamp(),
         read: false,
       },
       ...prev,
     ]);
   };
+
+  const markNotificationRead = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    );
+    api.markNotificationRead(id).catch((err) =>
+      console.error('Failed to persist notification read state:', err),
+    );
+  };
+
+  const markAllNotificationsRead = () => {
+    setNotifications((prev) =>
+      prev.map((n) => {
+        const isVisible =
+          role === 'Admin' ||
+          role === 'HR' ||
+          n.body.toLowerCase().includes(me.name.toLowerCase()) ||
+          n.title.toLowerCase().includes('assigned');
+        if (isVisible && !n.read) {
+          api.markNotificationRead(n.id).catch(() => {});
+          return { ...n, read: true };
+        }
+        return n;
+      }),
+    );
+  };
+
+  const visibleNotifications = useMemo(() => {
+    if (role === 'Admin' || role === 'HR') return notifications;
+    const myName = me.name.toLowerCase();
+    return notifications.filter((n) => n.body.toLowerCase().includes(myName));
+  }, [notifications, role, me.name]);
+
+  const unreadCount = useMemo(
+    () => visibleNotifications.filter((n) => !n.read).length,
+    [visibleNotifications],
+  );
 
   // [SECTION 5: TASK & REVIEW ACTIONS]
   const addTask: PortalContextValue['addTask'] = (input) => {
@@ -284,6 +357,27 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     }).catch((err) => console.error('Failed to persist task:', err));
 
     return task;
+  };
+
+  const deleteTask = async (id: string): Promise<boolean> => {
+    if (role !== 'Admin') return false;
+    const target = tasks.find((t) => t.id === id);
+    if (!target) return false;
+
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    logActivity(
+      'Deleted task',
+      `Deleted task "${target.title}" (${target.id})`,
+      'Tasks',
+    );
+
+    try {
+      await api.deleteTask(id);
+      return true;
+    } catch (err) {
+      console.error('Failed to delete task:', err);
+      return false;
+    }
   };
 
   const updateAssigneeStatus = (
@@ -506,7 +600,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         id: serverId,
         name: String(row.name ?? trimmedName),
         title: input.title.trim() || String(row.role ?? input.role),
-        role: (row.role as Role) || input.role,
+        role: toDisplayRole(String(row.role ?? input.role)),
         type: (row.type as PersonType) || input.type,
         department: (row.department as Department) || input.department,
         email: String(row.email ?? trimmedEmail),
@@ -583,38 +677,48 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  // [SECTION 7: ROLE SELECTOR, MEMOIZED VALUE & HOOK EXPORT]
-  const roleSelector = (
-    <label className="relative block">
-      <span className="sr-only">Demo role</span>
-      <select
-        value={role}
-        onChange={(e) => setRole(e.target.value as Role)}
-        className="w-full appearance-none rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-8 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-      >
-        {roles.map((r) => (
-          <option key={r} value={r}>
-            {r}
-          </option>
-        ))}
-      </select>
-      <ShieldCheck className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-500" />
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-    </label>
-  );
+  const deletePerson = async (id: string): Promise<boolean> => {
+    if (role !== 'Admin') return false;
+    const target = people.find((p) => p.id === id);
+    if (!target) return false;
+
+    setPeople((prev) => prev.filter((p) => p.id !== id));
+    logActivity(
+      'Deleted person',
+      `Removed ${target.name} (${target.id} · ${target.role})`,
+      'Access',
+    );
+
+    try {
+      await api.deletePerson(id);
+      return true;
+    } catch (err) {
+      console.error('Failed to delete person:', err);
+      return false;
+    }
+  };
+
+  // [SECTION 7: MEMOIZED VALUE & HOOK EXPORT]
+  const logout = () => {
+    onLogout?.();
+  };
 
   const value = useMemo(
     () => ({
       role,
-      setRole,
       me,
       people,
       tasks,
       comments,
       activityLog,
+<<<<<<< HEAD
       notifications,
       apiError,
+=======
+      notifications: visibleNotifications,
+>>>>>>> 9f1efca (Add auth-aware portal context, read notifications, toggle UI, and admin delete actions)
       addTask,
+      deleteTask,
       updateAssigneeStatus,
       addWorkLink,
       approveAssigneeTask,
@@ -623,11 +727,28 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       addPerson,
       updatePerson,
       togglePersonStatus,
-      unreadCount: notifications.filter((n) => !n.read).length || notifications.length,
-      roleSelector,
+      deletePerson,
+      markNotificationRead,
+      markAllNotificationsRead,
+      unreadCount,
+      logout,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
+<<<<<<< HEAD
     [role, me, people, tasks, comments, activityLog, notifications, apiError, roleSelector],
+=======
+    [
+      role,
+      me,
+      people,
+      tasks,
+      comments,
+      activityLog,
+      visibleNotifications,
+      unreadCount,
+      onLogout,
+    ],
+>>>>>>> 9f1efca (Add auth-aware portal context, read notifications, toggle UI, and admin delete actions)
   );
 
   return (

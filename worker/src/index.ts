@@ -9,13 +9,35 @@ type Bindings = {
   DB: D1Database;
 };
 
+const ALLOWED_ORIGINS = new Set([
+  'http://localhost:5173',
+  'https://hr.wearenexvora.in',
+  'https://nexvora-hr-portal-sudarshan-chandan.vercel.app',
+  'https://nexvora-hr-portal-sudarshan-chandanaky-kkbcesbbh.vercel.app',
+]);
+
 const app = new Hono<{ Bindings: Bindings }>();
 
-app.use('/api/*', cors({
-  origin: ['http://localhost:5173', 'https://hr.wearenexvora.in'],
-  allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization'],
-}));
+app.use(
+  '/api/*',
+  cors({
+    origin: (origin) => {
+      if (!origin) return null;
+      if (ALLOWED_ORIGINS.has(origin)) return origin;
+      try {
+        const { hostname, protocol } = new URL(origin);
+        if (protocol === 'https:' && hostname.endsWith('.vercel.app')) {
+          return origin;
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    },
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization'],
+  })
+);
 
 const parseJsonArray = (raw: unknown): string[] => {
   if (typeof raw !== 'string') return [];
@@ -29,9 +51,119 @@ const parseJsonArray = (raw: unknown): string[] => {
 
 const uid = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
 
+const hashPassword = async (password: string): Promise<string> => {
+  const data = new TextEncoder().encode(password);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+};
+
+const getBearerToken = (authHeader: string | undefined): string => {
+  if (!authHeader) return '';
+  return authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+};
+
 app.get('/api/health', async (c) => {
   const result = await c.env.DB.prepare('SELECT 1 as ok').first();
   return c.json({ status: 'ok', db: result?.ok === 1 });
+});
+
+// POST /api/auth/login
+app.post('/api/auth/login', async (c) => {
+  const body = await readJson(c);
+  const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const selectedRole = typeof body.role === 'string' ? body.role.trim().toLowerCase() : '';
+
+  if (!username || !password || !selectedRole) {
+    return c.json({ error: 'Username, password, and role are required' }, 400);
+  }
+
+  const user = await c.env.DB.prepare(
+    `SELECT u.id, u.person_id, u.username, u.password_hash, u.role, p.name, p.email, p.department
+     FROM users u
+     JOIN people p ON p.id = u.person_id
+     WHERE LOWER(u.username) = ?`
+  )
+    .bind(username)
+    .first<Record<string, string>>();
+
+  if (!user) {
+    return c.json({ error: 'Invalid username or password' }, 401);
+  }
+
+  const inputHash = await hashPassword(password);
+  if (inputHash !== user.password_hash) {
+    return c.json({ error: 'Invalid username or password' }, 401);
+  }
+
+  if (user.role !== selectedRole) {
+    return c.json({ error: `This account is not registered as ${selectedRole}` }, 403);
+  }
+
+  const token = crypto.randomUUID() + crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  await c.env.DB.prepare(
+    `INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)`
+  )
+    .bind(token, user.id, expiresAt)
+    .run();
+
+  return c.json({
+    token,
+    user: {
+      id: user.id,
+      person_id: user.person_id,
+      username: user.username,
+      role: user.role,
+      name: user.name,
+      email: user.email,
+      department: user.department,
+    },
+  });
+});
+
+// GET /api/auth/me
+app.get('/api/auth/me', async (c) => {
+  const token = getBearerToken(c.req.header('Authorization'));
+  if (!token) return c.json({ error: 'Unauthorized' }, 401);
+
+  const session = await c.env.DB.prepare(
+    `SELECT u.id, u.person_id, u.username, u.role, p.name, p.email, p.department, s.expires_at
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     JOIN people p ON p.id = u.person_id
+     WHERE s.token = ?`
+  )
+    .bind(token)
+    .first<Record<string, string>>();
+
+  if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+    return c.json({ error: 'Session expired' }, 401);
+  }
+
+  return c.json({
+    user: {
+      id: session.id,
+      person_id: session.person_id,
+      username: session.username,
+      role: session.role,
+      name: session.name,
+      email: session.email,
+      department: session.department,
+    },
+  });
+});
+
+// POST /api/auth/logout
+app.post('/api/auth/logout', async (c) => {
+  const token = getBearerToken(c.req.header('Authorization'));
+  if (token) {
+    await c.env.DB.prepare(`DELETE FROM sessions WHERE token = ?`).bind(token).run();
+  }
+  return c.json({ ok: true });
 });
 
 app.get('/api/people', async (c) => {

@@ -1,8 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Lock } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { PortalProvider, usePortal } from '@/context/PortalContext';
 import AppShell from '@/components/AppShell';
+import { LoginPage, type AuthUser } from '@/components/LoginPage';
 import Dashboard from '@/pages/Dashboard';
 import MyTasks from '@/pages/MyTasks';
 import TaskDetail from '@/pages/TaskDetail';
@@ -10,6 +11,8 @@ import AllTasks from '@/pages/AllTasks';
 import People from '@/pages/People';
 import MyProfile from '@/pages/MyProfile';
 import Settings from '@/pages/Settings';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787';
 
 function Restricted({ page, neededRoles }: { page: string; neededRoles: string[] }) {
   return (
@@ -19,8 +22,8 @@ function Restricted({ page, neededRoles }: { page: string; neededRoles: string[]
       </div>
       <h2 className="mt-4 text-lg font-semibold text-slate-900">Access restricted</h2>
       <p className="mt-2 text-sm leading-relaxed text-slate-500">
-        {page} is only available to {neededRoles.join(' and ')} accounts. Use the role switcher in
-        the sidebar to preview a different role.
+        {page} is only available to {neededRoles.join(' and ')} accounts. Sign in with an
+        authorized account to access it.
       </p>
     </div>
   );
@@ -45,8 +48,59 @@ function AdminHrOnly({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
+  useEffect(() => {
+    const token = localStorage.getItem('nexvora_token');
+    if (!token) {
+      setCheckingAuth(false);
+      return;
+    }
+
+    fetch(`${API_BASE}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Invalid session');
+        const data = await res.json();
+        setUser(data.user);
+      })
+      .catch(() => {
+        localStorage.removeItem('nexvora_token');
+        localStorage.removeItem('nexvora_user');
+        setUser(null);
+      })
+      .finally(() => setCheckingAuth(false));
+  }, []);
+
+  const handleLogout = async () => {
+    const token = localStorage.getItem('nexvora_token');
+    if (token) {
+      await fetch(`${API_BASE}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
+    localStorage.removeItem('nexvora_token');
+    localStorage.removeItem('nexvora_user');
+    setUser(null);
+  };
+
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-300">
+        Loading...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage onLogin={(loggedInUser) => setUser(loggedInUser)} />;
+  }
+
   return (
-    <PortalProvider>
+    <PortalProvider currentUser={user} onLogout={handleLogout}>
       <BrowserRouter>
         <Routes>
           <Route element={<AppShell />}>

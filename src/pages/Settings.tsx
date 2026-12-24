@@ -21,6 +21,44 @@ const categoryStyles: Record<string, string> = {
   Access: 'bg-amber-50 text-amber-700 ring-amber-200',
 };
 
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+}) {
+  return (
+    <div className="mt-0.5 flex shrink-0 items-center gap-2.5">
+      <span
+        className={`w-7 text-right text-[11px] font-semibold uppercase tracking-wide ${
+          checked ? 'text-indigo-700' : 'text-slate-400'
+        }`}
+      >
+        {checked ? 'ON' : 'OFF'}
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={onChange}
+        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${
+          checked ? 'bg-indigo-600' : 'bg-slate-300'
+        }`}
+      >
+        <span
+          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+            checked ? 'translate-x-5' : 'translate-x-0'
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
 export default function Settings() {
   const { activityLog } = usePortal();
   const [emailNotifs, setEmailNotifs] = useState(true);
@@ -68,9 +106,9 @@ export default function Settings() {
             />
             <div className="divide-y divide-slate-100">
               {toggles.map(({ icon: Icon, label, desc, value, set }) => (
-                <label
+                <div
                   key={label}
-                  className="flex cursor-pointer items-start justify-between gap-4 py-4 first:pt-0 last:pb-0"
+                  className="flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0"
                 >
                   <span className="flex items-start gap-3">
                     <Icon className="mt-0.5 h-4 w-4 text-slate-400" />
@@ -83,21 +121,12 @@ export default function Settings() {
                       </span>
                     </span>
                   </span>
-                  <button
-                    role="switch"
-                    aria-checked={value}
-                    onClick={() => set(!value)}
-                    className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${
-                      value ? 'bg-indigo-600' : 'bg-slate-200'
-                    }`}
-                  >
-                    <span
-                      className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                        value ? 'translate-x-[22px]' : 'translate-x-0.5'
-                      }`}
-                    />
-                  </button>
-                </label>
+                  <ToggleSwitch
+                    checked={value}
+                    onChange={() => set(!value)}
+                    label={label}
+                  />
+                </div>
               ))}
             </div>
           </Card>
@@ -127,6 +156,7 @@ export default function Settings() {
               ].map(({ icon: Icon, label, desc }) => (
                 <button
                   key={label}
+                  type="button"
                   className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50/40"
                 >
                   <span className="flex items-center gap-3">
@@ -158,6 +188,7 @@ export default function Settings() {
             {logCategories.map((cat) => (
               <button
                 key={cat}
+                type="button"
                 onClick={() => setCategoryFilter(cat)}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                   categoryFilter === cat
