@@ -124,7 +124,12 @@ function mapApiPerson(row: Record<string, unknown>, idx: number): Person {
     department: (row.department as Department) || 'Engineering',
     email: String(row.email ?? ''),
     location: 'India',
-    reportingToId: null,
+    reportingToId:
+      row.reporting_to_id != null
+        ? String(row.reporting_to_id)
+        : row.reportingToId != null
+          ? String(row.reportingToId)
+          : null,
     startDate: String(row.created_at ?? todayDate()).slice(0, 10),
     status: (row.status as PersonStatus) || 'Active',
     avatarColor: avatarPalette[idx % avatarPalette.length],
@@ -605,6 +610,7 @@ export function PortalProvider({
         type: input.type,
         status: 'Active',
         department: input.department,
+        reporting_to_id: input.reportingToId,
       });
 
       const row = (created && typeof created === 'object'
@@ -621,7 +627,10 @@ export function PortalProvider({
         department: (row.department as Department) || input.department,
         email: String(row.email ?? trimmedEmail),
         location: input.location.trim(),
-        reportingToId: input.reportingToId,
+        reportingToId:
+          row.reporting_to_id != null
+            ? String(row.reporting_to_id)
+            : input.reportingToId,
         startDate: String(row.created_at ?? input.startDate).slice(0, 10),
         status: (row.status as PersonStatus) || 'Active',
         avatarColor: avatarPalette[people.length % avatarPalette.length],
@@ -671,6 +680,9 @@ export function PortalProvider({
         type: updates.type,
         status: updates.status,
         department: updates.department,
+        ...(updates.reportingToId !== undefined
+          ? { reporting_to_id: updates.reportingToId }
+          : {}),
       })
       .catch((err) => console.error('Failed to update person:', err));
   };

@@ -28,15 +28,40 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return res.json() as Promise<T>;
 }
+
 const enc = (value: string) => encodeURIComponent(value);
 
 export const api = {
   health: () => request<{ status: string; db: boolean }>('/api/health'),
   getPeople: () => request<Array<Record<string, unknown>>>('/api/people'),
-  createPerson: (payload: Record<string, unknown>) =>
-    request('/api/people', { method: 'POST', body: JSON.stringify(payload) }),
-  updatePerson: (id: string, payload: Record<string, unknown>) =>
-    request(`/api/people/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  createPerson: (payload: {
+    name: string;
+    email: string;
+    role: string;
+    type: string;
+    status: string;
+    department: string;
+    reporting_to_id?: string | null;
+  }) =>
+    request<Record<string, unknown>>('/api/people', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updatePerson: (
+    id: string,
+    payload: Partial<{
+      name: string;
+      role: string;
+      type: string;
+      status: string;
+      department: string;
+      reporting_to_id: string | null;
+    }>,
+  ) =>
+    request<Record<string, unknown>>(`/api/people/${enc(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   deletePerson: (id: string) =>
     request<{ ok: boolean }>(`/api/people/${enc(id)}`, { method: 'DELETE' }),
 
