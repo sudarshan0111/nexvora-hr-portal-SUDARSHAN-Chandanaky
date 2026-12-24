@@ -2,13 +2,14 @@ const envBase = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
 const BASE_URL = (envBase || 'http://127.0.0.1:8787').replace(/\/+$/, '');
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-<<<<<<< HEAD
+  const token = localStorage.getItem('nexvora_token');
   let res: Response;
   try {
     res = await fetch(`${BASE_URL}${path}`, {
       ...init,
       headers: {
         'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(init?.headers ?? {}),
       },
     });
@@ -19,17 +20,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       }`,
     );
   }
-=======
-  const token = localStorage.getItem('nexvora_token');
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init?.headers ?? {}),
-    },
-  });
->>>>>>> 9f1efca (Add auth-aware portal context, read notifications, toggle UI, and admin delete actions)
   if (!res.ok) {
     const text = await res.text();
     throw new Error(
@@ -38,7 +28,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return res.json() as Promise<T>;
 }
-
 const enc = (value: string) => encodeURIComponent(value);
 
 export const api = {

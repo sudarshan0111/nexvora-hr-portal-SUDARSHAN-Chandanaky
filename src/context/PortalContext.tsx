@@ -232,6 +232,10 @@ export function PortalProvider({
     return people.find((p) => p.role === role) ?? people[0];
   }, [currentUser?.person_id, people, role]);
 
+  const logout = () => {
+    onLogout?.();
+  };
+
   // [SECTION 4: ACTIVITY & NOTIFICATION HELPERS]
   const logActivity = (
     action: string,
@@ -345,16 +349,18 @@ export function PortalProvider({
       );
     });
 
-    api.createTask({
-      id: task.id,
-      title: task.title,
-      description: task.description,
-      priority: task.priority,
-      due_date: task.dueDate,
-      reference_links: cleanRefs,
-      created_by: me.id,
-      assignee_ids: input.assigneeIds,
-    }).catch((err) => console.error('Failed to persist task:', err));
+    api
+      .createTask({
+        id: task.id,
+        title: task.title,
+        description: task.description,
+        priority: task.priority,
+        due_date: task.dueDate,
+        reference_links: cleanRefs,
+        created_by: me.id,
+        assignee_ids: input.assigneeIds,
+      })
+      .catch((err) => console.error('Failed to persist task:', err));
 
     return task;
   };
@@ -411,10 +417,12 @@ export function PortalProvider({
       }),
     );
 
-    api.updateAssignee(taskId, userId, {
-      status,
-      actor_id: me.id,
-    }).catch((err) => console.error('Failed to update status:', err));
+    api
+      .updateAssignee(taskId, userId, {
+        status,
+        actor_id: me.id,
+      })
+      .catch((err) => console.error('Failed to update status:', err));
   };
 
   const addWorkLink = (taskId: string, userId: string, url: string) => {
@@ -451,9 +459,11 @@ export function PortalProvider({
       }),
     );
 
-    api.updateAssignee(taskId, userId, {
-      work_links: nextLinks,
-    }).catch((err) => console.error('Failed to save work link:', err));
+    api
+      .updateAssignee(taskId, userId, {
+        work_links: nextLinks,
+      })
+      .catch((err) => console.error('Failed to save work link:', err));
   };
 
   const approveAssigneeTask = (taskId: string, assigneeId: string) => {
@@ -481,12 +491,14 @@ export function PortalProvider({
       }),
     );
 
-    api.reviewTask(taskId, {
-      decision: 'approve',
-      person_id: assigneeId,
-      reviewer_id: me.id,
-      note: `Approved by ${me.name}`,
-    }).catch((err) => console.error('Failed to approve task:', err));
+    api
+      .reviewTask(taskId, {
+        decision: 'approve',
+        person_id: assigneeId,
+        reviewer_id: me.id,
+        note: `Approved by ${me.name}`,
+      })
+      .catch((err) => console.error('Failed to approve task:', err));
   };
 
   const sendBackAssigneeTask = (
@@ -540,12 +552,14 @@ export function PortalProvider({
       `${me.name} sent back "${taskTitle}" for ${assigneeLabel}: "${trimmed.slice(0, 60)}${trimmed.length > 60 ? '…' : ''}"`,
     );
 
-    api.reviewTask(taskId, {
-      decision: 'send_back',
-      person_id: assigneeId,
-      reviewer_id: me.id,
-      note: trimmed,
-    }).catch((err) => console.error('Failed to send back task:', err));
+    api
+      .reviewTask(taskId, {
+        decision: 'send_back',
+        person_id: assigneeId,
+        reviewer_id: me.id,
+        note: trimmed,
+      })
+      .catch((err) => console.error('Failed to send back task:', err));
 
     return true;
   };
@@ -570,10 +584,12 @@ export function PortalProvider({
       'Tasks',
     );
 
-    api.addComment(taskId, {
-      author_id: me.id,
-      body: trimmed,
-    }).catch((err) => console.error('Failed to save comment:', err));
+    api
+      .addComment(taskId, {
+        author_id: me.id,
+        body: trimmed,
+      })
+      .catch((err) => console.error('Failed to save comment:', err));
   };
 
   // [SECTION 6: PEOPLE MANAGEMENT (SERVER-AUTHORITATIVE p<N> ID)]
@@ -648,13 +664,15 @@ export function PortalProvider({
       }),
     );
 
-    api.updatePerson(id, {
-      name: updates.name,
-      role: updates.role,
-      type: updates.type,
-      status: updates.status,
-      department: updates.department,
-    }).catch((err) => console.error('Failed to update person:', err));
+    api
+      .updatePerson(id, {
+        name: updates.name,
+        role: updates.role,
+        type: updates.type,
+        status: updates.status,
+        department: updates.department,
+      })
+      .catch((err) => console.error('Failed to update person:', err));
   };
 
   const togglePersonStatus = (id: string) => {
@@ -699,10 +717,6 @@ export function PortalProvider({
   };
 
   // [SECTION 7: MEMOIZED VALUE & HOOK EXPORT]
-  const logout = () => {
-    onLogout?.();
-  };
-
   const value = useMemo(
     () => ({
       role,
@@ -711,12 +725,8 @@ export function PortalProvider({
       tasks,
       comments,
       activityLog,
-<<<<<<< HEAD
-      notifications,
-      apiError,
-=======
       notifications: visibleNotifications,
->>>>>>> 9f1efca (Add auth-aware portal context, read notifications, toggle UI, and admin delete actions)
+      apiError,
       addTask,
       deleteTask,
       updateAssigneeStatus,
@@ -734,9 +744,6 @@ export function PortalProvider({
       logout,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-<<<<<<< HEAD
-    [role, me, people, tasks, comments, activityLog, notifications, apiError, roleSelector],
-=======
     [
       role,
       me,
@@ -745,10 +752,10 @@ export function PortalProvider({
       comments,
       activityLog,
       visibleNotifications,
+      apiError,
       unreadCount,
       onLogout,
     ],
->>>>>>> 9f1efca (Add auth-aware portal context, read notifications, toggle UI, and admin delete actions)
   );
 
   return (
