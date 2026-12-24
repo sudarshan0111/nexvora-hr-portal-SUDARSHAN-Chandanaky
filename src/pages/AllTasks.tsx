@@ -32,6 +32,23 @@ function CreateTaskPanel() {
   const [referenceLinksText, setReferenceLinksText] = useState('');
   const [error, setError] = useState('');
 
+  const [teamLeadId, setTeamLeadId] = useState('');
+
+  const teamLeads = people.filter(
+    (p) =>
+      p.status === 'Active' &&
+      (p.role === 'HR' || p.title.toLowerCase().includes('team lead')),
+  );
+
+  const teamMembers = activePeople.filter(
+    (p) => !teamLeadId || p.reportingToId === teamLeadId,
+  );
+
+  const selectTeam = (id: string) => {
+    setTeamLeadId(id);
+    setAssigneeIds([]);
+  };
+
   if (!open) {
     return (
       <button
@@ -80,7 +97,8 @@ function CreateTaskPanel() {
     setTitle('');
     setDescription('');
     setReferenceLinksText('');
-    setAssigneeIds(activePeople[0]?.id ? [activePeople[0].id] : []);
+    setTeamLeadId('');
+    setAssigneeIds([]);
     setError('');
   };
 
@@ -121,11 +139,28 @@ function CreateTaskPanel() {
           />
         </div>
         <div className="sm:col-span-2">
+          <label className="mb-1 block text-sm font-medium text-slate-700">
+            Team / Guidance
+          </label>
+          <select
+            value={teamLeadId}
+            onChange={(e) => selectTeam(e.target.value)}
+            className={field}
+          >
+            <option value="">All teams</option>
+            {teamLeads.map((lead) => (
+              <option key={lead.id} value={lead.id}>
+                {lead.name} — {lead.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="sm:col-span-2">
           <span className="mb-1.5 block text-sm font-medium text-slate-700">
             Assignees ({assigneeIds.length} selected)
           </span>
           <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-2">
-            {activePeople.map((p) => {
+            {teamMembers.map((p) => {
               const checked = assigneeIds.includes(p.id);
               return (
                 <label

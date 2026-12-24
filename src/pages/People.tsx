@@ -82,6 +82,10 @@ function PersonModal({ initial, people, submissionBlocked, onClose, onSave }: Pe
       setError('Name and work email are required.');
       return;
     }
+    if (!initial && role !== 'Employee' && role !== 'Intern') {
+      setError('Select Employee or Intern.');
+      return;
+    }
     if (submissionBlocked) return;
     await onSave({
       name: name.trim(),
@@ -102,6 +106,8 @@ function PersonModal({ initial, people, submissionBlocked, onClose, onSave }: Pe
   const managerOptions = people.filter(
     (p) => p.status === 'Active' && p.id !== initial?.id,
   );
+
+  const availableRoles: Role[] = initial ? roles : ['Employee', 'Intern'];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -176,7 +182,7 @@ function PersonModal({ initial, people, submissionBlocked, onClose, onSave }: Pe
               onChange={(e) => setRole(e.target.value as Role)}
               className={field}
             >
-              {roles.map((r) => (
+              {availableRoles.map((r) => (
                 <option key={r} value={r}>
                   {r}
                 </option>
