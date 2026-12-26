@@ -1,5 +1,5 @@
 // [SECTION 1: IMPORTS & CONSTANTS]
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -290,6 +290,7 @@ export default function People() {
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<PersonStatus | 'All'>('All');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Person | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -303,18 +304,68 @@ export default function People() {
 
   const activeCount = people.filter((p) => p.status === 'Active').length;
 
-  const filtered = people.filter((p) => {
-    const matchesStatus = statusFilter === 'All' || p.status === statusFilter;
+  const teamLeads = useMemo(() => {
+    const managerIds = new Set(
+      people.map((p) => p.reportingToId).filter(Boolean) as string[],
+    );
+    return people.filter(
+      (p) =>
+        p.role === 'HR' ||
+        p.title.toLowerCase().includes('team lead') ||
+        managerIds.has(p.id),
+    );
+  }, [people]);
+
+  const filtered = useMemo(() => {
+    const managerIds = new Set(
+      people.map((p) => p.reportingToId).filter(Boolean) as string[],
+    );
     const q = query.toLowerCase();
-    const matchesQuery =
-      !q ||
-      p.id.toLowerCase().includes(q) ||
-      p.name.toLowerCase().includes(q) ||
-      p.title.toLowerCase().includes(q) ||
-      p.department.toLowerCase().includes(q) ||
-      p.email.toLowerCase().includes(q);
-    return matchesStatus && matchesQuery;
-  });
+
+    return people.filter((p) => {
+      const matchesStatus = statusFilter === 'All' || p.status === statusFilter;
+      const matchesQuery =
+        !q ||
+        p.id.toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q) ||
+        p.title.toLowerCase().includes(q) ||
+        p.department.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q);
+
+      if (!matchesStatus || !matchesQuery) return false;
+      if (!canManage || categoryFilter === 'all') return true;
+
+      if (categoryFilter === 'leaders') {
+        return (
+          p.role === 'Admin' ||
+          p.role === 'HR' ||
+          p.title.toLowerCase().includes('team lead') ||
+          managerIds.has(p.id)
+        );
+      }
+      if (categoryFilter === 'employees') return p.type === 'Employee';
+      if (categoryFilter === 'interns') return p.type === 'Intern';
+      if (categoryFilter === 'unassigned') {
+        return p.status === 'Active' && !p.reportingToId && p.role !== 'Admin';
+      }
+      if (categoryFilter.startsWith('team:')) {
+        const leadId = categoryFilter.replace('team:', '');
+        const directOrPeer = people
+          .filter((member) => member.reportingToId === leadId)
+          .map((member) => member.id);
+        return (
+          p.id === leadId ||
+          p.reportingToId === leadId ||
+          (p.reportingToId !== null && directOrPeer.includes(p.reportingToId))
+        );
+      }
+      if (categoryFilter.startsWith('dept:')) {
+        const dept = categoryFilter.replace('dept:', '');
+        return p.department === dept;
+      }
+      return true;
+    });
+  }, [people, statusFilter, query, canManage, categoryFilter]);
 
   const handleSave = async (data: {
     name: string;
@@ -388,7 +439,7 @@ export default function People() {
             className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
           />
         </label>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {statusFilters.map((f) => (
             <button
               type="button"
@@ -403,6 +454,39 @@ export default function People() {
               {f}
             </button>
           ))}
+
+          {canManage && (
+            <select
+              aria-label="Filter people by category or team"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="ml-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+            >
+              <option value="all">Filter: All categories</option>
+              <optgroup label="Role & type">
+                <option value="leaders">Leaders (Admin / HR / Leads)</option>
+                <option value="employees">Employees</option>
+                <option value="interns">Interns</option>
+                <option value="unassigned">Unassigned (No manager)</option>
+              </optgroup>
+              {teamLeads.length > 0 && (
+                <optgroup label="Teams">
+                  {teamLeads.map((lead) => (
+                    <option key={lead.id} value={`team:${lead.id}`}>
+                      Team: {lead.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Departments">
+                {departments.map((dept) => (
+                  <option key={dept} value={`dept:${dept}`}>
+                    Dept: {dept}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          )}
         </div>
       </div>
 
@@ -423,7 +507,7 @@ export default function People() {
       {/* [SECTION 5: PEOPLE CARDS GRID WITH READ-ONLY ID BADGE] */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {filtered.length === 0 && (
-          <PlaceholderNote label="No people match your search." />
+          <PlaceholderNote label="No people match your search or filter." />
         )}
         {filtered.map((p) => (
           <Card
